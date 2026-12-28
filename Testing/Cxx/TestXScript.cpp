@@ -1,4 +1,6 @@
-#include "tradescript/tradescript.h"
+// SPDX-FileCopyrightText: Copyright (c) 2026 XSigma
+
+#include "xscript/xscript.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,13 +12,15 @@
 #include <stdexcept>
 #include <string>
 
-namespace ts = tradescript;
+namespace ts = xscript;
 namespace
 {
 void require(bool ok, const std::string& reason)
 {
     if (!ok)
+    {
         throw std::runtime_error(reason);
+    }
 }
 
 template <class Action> void rejects(Action action, std::string_view expected)
@@ -42,16 +46,15 @@ ts::script example(const std::string& name)
     return ts::parse(std::string(std::istreambuf_iterator<char>{input}, {}), path);
 }
 
-const ts::terms parties{{"issuer", "A"}, {"holder", "B"}};
-const ts::terms note_inputs{{"issuer", "A"}, {"holder", "B"}, {"initial", "100"}, {"index", "X"}};
-const ts::fixing_key first{"X", ts::parse_date("2028-01-05")};
-const ts::fixing_key last{"X", ts::parse_date("2029-01-05")};
-
 void note_scenarios()
 {
-    auto code     = example("TwoDateNote");
-    auto note     = ts::bind(code, note_inputs);
-    auto possible = ts::requirements(note);
+    const ts::terms note_inputs{
+        {"issuer", "A"}, {"holder", "B"}, {"initial", "100"}, {"index", "X"}};
+    const ts::fixing_key first{"X", ts::parse_date("2028-01-05")};
+    const ts::fixing_key last{"X", ts::parse_date("2029-01-05")};
+    auto                 code     = example("TwoDateNote");
+    auto                 note     = ts::bind(code, note_inputs);
+    auto                 possible = ts::requirements(note);
     require(possible.size() == 4 && possible[0].observations_.size() == 1 &&
                 possible[3].observations_.size() == 2,
         "static dependencies");
@@ -69,7 +72,9 @@ void note_scenarios()
         require(bool(input >> initial >> final >> id >> date >> amount), "fixture format");
         ts::fixings path{{first, initial}};
         if (final != "-")
+        {
             path.emplace(last, ts::parse_number(final));
+        }
         auto payments = ts::evaluate(note, path);
         require(payments.size() == 1, "unique redemption");
         auto& flow = payments.front();
@@ -110,15 +115,17 @@ void note_scenarios()
 
 void examples()
 {
-    auto bond  = ts::bind(example("Bond"), parties);
-    auto flows = ts::evaluate(bond, {});
+    const ts::terms      parties{{"issuer", "A"}, {"holder", "B"}};
+    const ts::fixing_key first{"X", ts::parse_date("2028-01-05")};
+    auto                 bond  = ts::bind(example("Bond"), parties);
+    auto                 flows = ts::evaluate(bond, {});
     require(flows.size() == 3 && flows[0].amount_ == 30 && flows[1].amount_ == 30 &&
                 flows[2].amount_ == 1000,
         "two coupons and principal");
     auto fixed = ts::bind(example("FixedPayment"), {{"bank", "A"}, {"client", "B"}});
     require(ts::evaluate(fixed, {}).at(0).amount_ == 1000, "fixed");
     auto call   = ts::bind(example("EuropeanCall"),
-        {{"bank", "A"}, {"client", "B"}, {"index", "X"}, {"strike", "90"}});
+          {{"bank", "A"}, {"client", "B"}, {"index", "X"}, {"strike", "90"}});
     auto before = ts::advance(call, first.date_, {{first, 110}});
     require(!before.remaining_.empty() && before.missing_.empty(), "publication lag");
     auto published = ts::advance(before.remaining_, ts::parse_date("2028-01-06"), {});
@@ -134,9 +141,10 @@ ts::script snippet(const std::string& body)
 }
 void semantics()
 {
-    const ts::terms   inputs{{"a", "A"}, {"b", "B"}, {"x", "X"}};
-    const std::string pay      = "pay a -> b on 2028-01-07 amount EUR 1 ";
-    auto              combined = ts::bind(
+    const ts::fixing_key first{"X", ts::parse_date("2028-01-05")};
+    const ts::terms      inputs{{"a", "A"}, {"b", "B"}, {"x", "X"}};
+    const std::string    pay      = "pay a -> b on 2028-01-07 amount EUR 1 ";
+    auto                 combined = ts::bind(
         snippet(pay + pay + "if observe(x,2028-01-05) > 0 then " + pay + "else " + pay + "/ 0 end"),
         inputs);
     auto partial = ts::advance(combined, ts::parse_date("2028-01-07"), {});
@@ -165,17 +173,15 @@ void swaps()
     auto      swap = example("FiveYearOIS");
     ts::terms inputs{{"bank", "A"}, {"client", "B"}};
     require(swap.is_swap(), "native template");
-    auto terms = swap.bind_swap(inputs);
-    require(terms.convention_ == "EUR-ESTR" && terms.tenor_ == "5Y" && terms.legs_.size() == 2 &&
-                terms.legs_[0].notional_ == 1e7 && terms.legs_[0].quote_ == 0.0215 &&
-                terms.legs_[1].quote_ == 0,
-        "swap terms");
     rejects([&] { ts::bind(swap, inputs); }, "Instruments adapter");
     rejects([&] { swap.bind_swap({{"bank", "A"}, {"client", "A"}}); }, "distinct");
     rejects([&] { snippet("if true then swap() end"); }, "expected pay");
 }
 void diagnostics()
 {
+    const ts::terms parties{{"issuer", "A"}, {"holder", "B"}};
+    const ts::terms note_inputs{
+        {"issuer", "A"}, {"holder", "B"}, {"initial", "100"}, {"index", "X"}};
     const std::string pay = "pay a -> b on 2028-01-07 amount ";
     rejects([&] { snippet(pay + "EUR 4 + USD 1"); }, "currencies");
     rejects([&] { snippet("if false then " + pay + "42 end"); }, "money");

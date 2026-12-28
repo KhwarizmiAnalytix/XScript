@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 XSigma
+
 #include "model.h"
 
 #include <algorithm>
@@ -5,7 +7,7 @@
 #include <set>
 #include <utility>
 
-namespace tradescript
+namespace xscript
 {
 namespace
 {
@@ -27,7 +29,9 @@ double calculate(const expression& node, double lhs, double rhs)
         return lhs * rhs;
     case op::DIVIDE:
         if (rhs == 0)
+        {
             throw diagnostic(node.location_ + "division by zero");
+        }
         return lhs / rhs;
     case op::LT:
         return lhs < rhs;
@@ -75,7 +79,9 @@ private:
         case op::OBSERVE:
         {
             if (node.available_ > data_.through_)
+            {
                 return {};
+            }
             auto key = request(data_, node).key_;
             auto it  = data_.known_.find(key);
             if (it == data_.known_.end())
@@ -84,7 +90,9 @@ private:
                 return {};
             }
             if (!std::isfinite(it->second))
+            {
                 throw diagnostic(node.location_ + "non-finite fixing for " + key.index_);
+            }
             return it->second;
         }
         default:
@@ -92,10 +100,14 @@ private:
             auto lhs = value(node.left_);
             auto rhs = value(node.right_);
             if (!lhs || !rhs)
+            {
                 return {};
+            }
             double result = calculate(node, *lhs, *rhs);
             if (!std::isfinite(result))
+            {
                 throw diagnostic(node.location_ + "non-finite result");
+            }
             return result;
         }
         }
@@ -112,13 +124,17 @@ private:
 void collect(const state& data, node_id id, std::set<node_id>& seen, std::set<observation>& out)
 {
     if (!seen.insert(id).second)
+    {
         return;
+    }
     const auto& node = data.code_->nodes_[id];
     if (node.op_ == op::OBSERVE)
     {
         auto obs = request(data, node);
         if (obs.available_ > data.through_ || !data.known_.contains(obs.key_))
+        {
             out.insert(std::move(obs));
+        }
     }
     else if (node.op_ != op::CONSTANT && node.op_ != op::INPUT)
     {
@@ -142,23 +158,31 @@ bool script::is_swap() const
 swap_terms script::bind_swap(const terms& inputs) const
 {
     if (!code_->swap_)
+    {
         throw diagnostic("expected a standalone swap");
+    }
     auto result = *code_->swap_;
     if (inputs.size() != 2 || !inputs.contains(result.payer_) ||
         !inputs.contains(result.counterparty_))
+    {
         throw diagnostic("expected both swap parties");
+    }
     result.payer_        = inputs.at(result.payer_);
     result.counterparty_ = inputs.at(result.counterparty_);
     if (result.payer_.empty() || result.counterparty_.empty() ||
         result.payer_ == result.counterparty_)
+    {
         throw diagnostic("expected distinct, nonempty swap parties");
+    }
     return result;
 }
 
 contract bind(const script& source, const terms& inputs)
 {
     if (source.is_swap())
+    {
         throw diagnostic("standalone swaps require the Instruments adapter (make_swap)");
+    }
     auto data    = std::make_shared<detail::state>();
     data->code_  = source.code_;
     data->terms_ = inputs;
@@ -166,18 +190,26 @@ contract bind(const script& source, const terms& inputs)
     {
         auto it = inputs.find(name);
         if (it == inputs.end() || it->second.empty())
+        {
             throw diagnostic("missing parameter '" + name + "'");
+        }
         if (type == kind::NUMBER || type == kind::POSITIVE_NUMBER)
         {
             double value = parse_number(it->second);
             if (type == kind::POSITIVE_NUMBER && value <= 0)
+            {
                 throw diagnostic(name + " must be positive");
+            }
             data->numbers_.emplace(name, value);
         }
     }
     for (const auto& [name, value] : inputs)
+    {
         if (!source.code_->parameters_.contains(name))
+        {
             throw diagnostic("unexpected parameter '" + name + "'");
+        }
+    }
     data->active_ = source.code_->payments_;
     for (auto& item : data->active_)
     {
@@ -185,10 +217,12 @@ contract bind(const script& source, const terms& inputs)
         p.payer_    = inputs.at(p.payer_);
         p.receiver_ = inputs.at(p.receiver_);
         if (p.payer_ == p.receiver_)
+        {
             throw diagnostic("payer and receiver must differ");
+        }
     }
     // Eliminate conditions fully determined by the booking terms.
-    return tradescript::advance(contract(data), day::min(), {}).remaining_;
+    return xscript::advance(contract(data), day::min(), {}).remaining_;
 }
 
 std::vector<requirement> requirements(const contract& trade)
@@ -209,7 +243,9 @@ std::vector<requirement> requirements(const contract& trade)
         collect(data, item.amount_, seen, observations);
         row.observations_.assign(observations.begin(), observations.end());
         if (item.guards_.empty())
+        {
             row.known_amount_ = eval.value(item.amount_);
+        }
         result.push_back(std::move(row));
     }
     return result;
@@ -218,17 +254,23 @@ std::vector<requirement> requirements(const contract& trade)
 advancement advance(const contract& trade, day through, const fixings& history)
 {
     if (through < trade.data_->through_)
+    {
         throw diagnostic("cutoff cannot move backwards");
+    }
     auto data      = std::make_shared<state>(*trade.data_);
     data->through_ = through;
     // Keep already published inputs even when a branch is still undecided.
     for (const auto& node : data->code_->nodes_)
     {
         if (node.op_ != op::OBSERVE || node.available_ > through)
+        {
             continue;
+        }
         auto key = request(*data, node).key_;
         if (auto it = history.find(key); it != history.end())
+        {
             data->known_.try_emplace(key, it->second);
+        }
     }
     interpreter            eval(*data);
     std::vector<cash_flow> due;
@@ -244,20 +286,28 @@ advancement advance(const contract& trade, day through, const fixings& history)
                 return false;
             }
             if ((*value != 0) != it->expected_)
+            {
                 return true;
+            }
         }
         path.clear();
         auto amount = eval.value(item.amount_);
         if (!amount || item.payment_.date_ > through)
+        {
             return false;
+        }
         due.push_back({item.payment_, *amount});
         return true;
     };
     auto pending = std::move(data->active_);
     data->active_.clear();
     for (auto& item : pending)
+    {
         if (!consumed(item))
+        {
             data->active_.push_back(std::move(item));
+        }
+    }
     std::stable_sort(due.begin(),
         due.end(),
         [](const auto& a, const auto& b) { return a.payment_.date_ < b.payment_.date_; });
@@ -266,7 +316,7 @@ advancement advance(const contract& trade, day through, const fixings& history)
 
 std::vector<cash_flow> evaluate(const contract& trade, const fixings& scenario)
 {
-    auto result = tradescript::advance(trade, day::max(), scenario);
+    auto result = xscript::advance(trade, day::max(), scenario);
     if (!result.missing_.empty())
     {
         auto& key = result.missing_.front();
@@ -274,4 +324,4 @@ std::vector<cash_flow> evaluate(const contract& trade, const fixings& scenario)
     }
     return std::move(result.due_);
 }
-}  // namespace tradescript
+}  // namespace xscript

@@ -1,15 +1,17 @@
-#include "tradescript/tradescript.h"
+// SPDX-FileCopyrightText: Copyright (c) 2026 XSigma
+
+#include "xscript/xscript.h"
 
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <string>
 
-namespace ts = tradescript;
+namespace ts = xscript;
 namespace
 {
 constexpr auto usage =
-    R"(Usage: tradescript COMMAND FILE [name=value ...] [index@YYYY-MM-DD=value ...]
+    R"(Usage: xscript COMMAND FILE [name=value ...] [index@YYYY-MM-DD=value ...]
   check           Parse and check a template, optionally bind its terms
   requirements    Show possible payments and outstanding observations
   advance         Apply history through --through YYYY-MM-DD (inclusive)
@@ -23,9 +25,13 @@ void describe(const ts::contract& trade)
         std::cout << "pending #" << p.id_ << " " << ts::iso_date(p.date_) << " " << p.payer_
                   << " -> " << p.receiver_ << " " << p.currency_;
         if (item.known_amount_)
+        {
             std::cout << " " << *item.known_amount_;
+        }
         for (const auto& condition : item.conditions_)
+        {
             std::cout << " if " << condition;
+        }
         std::cout << '\n';
         for (const auto& obs : item.observations_)
         {
@@ -52,18 +58,26 @@ int run(int argc, char** argv)
         return 0;
     }
     if (argc < 3)
+    {
         throw ts::diagnostic(usage);
+    }
     std::string_view command = argv[1];
     if (command != "check" && command != "requirements" && command != "advance" &&
         command != "evaluate")
+    {
         throw ts::diagnostic(usage);
+    }
     std::ifstream file(argv[2]);
     if (!file)
+    {
         throw ts::diagnostic("cannot open " + std::string(argv[2]));
+    }
     std::string source(1024 * 1024 + 1, '\0');
     file.read(source.data(), static_cast<std::streamsize>(source.size()));
     if (file.bad())
+    {
         throw ts::diagnostic("cannot read " + std::string(argv[2]));
+    }
     source.resize(static_cast<std::size_t>(file.gcount()));
     auto                   script = ts::parse(source, argv[2]);
     ts::terms              terms;
@@ -79,21 +93,29 @@ int run(int argc, char** argv)
         }
         auto eq = arg.find('=');
         if (eq == std::string::npos || eq == 0 || eq + 1 == arg.size())
+        {
             throw ts::diagnostic("invalid argument '" + arg + "'");
+        }
         auto key = arg.substr(0, eq), value = arg.substr(eq + 1);
         auto at = key.find('@');
         if (at == std::string::npos)
         {
             if (!terms.emplace(key, value).second)
+            {
                 throw ts::diagnostic("duplicate parameter " + key);
+            }
         }
         else
         {
             if (at == 0 || (command != "advance" && command != "evaluate"))
+            {
                 throw ts::diagnostic("unexpected fixing " + key);
+            }
             ts::fixing_key fixing{key.substr(0, at), ts::parse_date(key.substr(at + 1))};
             if (!data.emplace(fixing, ts::parse_number(value)).second)
+            {
                 throw ts::diagnostic("duplicate fixing " + key);
+            }
         }
     }
     if (command == "check")
@@ -101,9 +123,13 @@ int run(int argc, char** argv)
         if (!terms.empty())
         {
             if (script.is_swap())
+            {
                 (void)script.bind_swap(terms);
+            }
             else
+            {
                 (void)ts::bind(script, terms);
+            }
         }
         std::cout << script.name() << (script.is_swap() ? " (swap syntax only)" : "") << " OK\n";
         return 0;
@@ -111,20 +137,30 @@ int run(int argc, char** argv)
     auto trade = ts::bind(script, terms);
     std::cout << std::setprecision(15);
     if (command == "requirements")
+    {
         describe(trade);
+    }
     else if (command == "evaluate")
+    {
         print(ts::evaluate(trade, data));
+    }
     else
     {
         if (!through)
+        {
             throw ts::diagnostic("advance requires --through YYYY-MM-DD");
+        }
         auto result = ts::advance(trade, *through, data);
         print(result.due_);
         describe(result.remaining_);
         for (const auto& key : result.missing_)
+        {
             std::cerr << "missing fixing " << key.index_ << "@" << ts::iso_date(key.date_) << '\n';
+        }
         if (!result.missing_.empty())
+        {
             return 2;
+        }
     }
     return 0;
 }

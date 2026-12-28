@@ -11,11 +11,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build -DBUILD_SHARED_LIBS=${{ matrix.shared }} -DCMAKE_INSTALL_PREFIX="$PWD/build/prefix"
-      - run: cmake --build build --parallel
-      - run: ctest --test-dir build --output-on-failure
-      - run: cmake --install build
-      - run: build/prefix/bin/tradescript check Examples/TwoDateNote.trade
+      - run: python3 Testing/Scripts/test_setup.py
+      - run: python3 Scripts/setup.py config.build.test.install --build-dir=build --shared=${{ matrix.shared }} --install-prefix="$PWD/build/prefix"
+      - run: build/prefix/bin/xscript check Examples/TwoDateNote.trade
       - run: cmake -S Testing/Consumer -B build/consumer -DCMAKE_PREFIX_PATH="$PWD/build/prefix"
       - run: cmake --build build/consumer && ctest --test-dir build/consumer --output-on-failure
   bazel:
@@ -23,4 +21,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: bazel-contrib/setup-bazel@v0.15.0
-      - run: bazel test //...
+      - run: python3 Scripts/setup_bazel.py build.test

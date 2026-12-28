@@ -1,0 +1,14 @@
+# The setup pipeline is copied from Logging; XScript is one standalone module.
+[coverage]
+filter = "."
+source_folder = "."
+modules = ["XScript"]
+output_format = "html-and-json"
+
+[coverage.gcc]
+# Ignore GCC/gtest end-line inconsistencies and unmatched lcov exclude patterns.
+lcov_ignore_errors = ["mismatch", "negative", "gcov", "inconsistent", "unused"]
+
+[coverage.exclude]
+patterns = ["*ThirdParty*", "*Testing*", "*/_deps/*", "/usr/*", "/opt/*"]
+llvm_ignore_regex = [".*Testing[/\\\\].*", ".*ThirdParty[/\\\\].*", ".*[/\\\\]_deps[/\\\\].*"]

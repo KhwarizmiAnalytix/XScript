@@ -1,4 +1,4 @@
-# TradeScript language version 1
+# XScript language version 1
 
 A file contains one template. Names are case-sensitive. Spaces and line breaks
 separate tokens, and `#` starts a comment through the end of the line.

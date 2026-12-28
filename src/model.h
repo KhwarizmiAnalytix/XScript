@@ -1,10 +1,13 @@
-#pragma once
-#include "tradescript/tradescript.h"
+// SPDX-FileCopyrightText: Copyright (c) 2026 XSigma
 
-namespace tradescript::detail
+#pragma once
+#include "xscript/xscript.h"
+#include <cstdint>
+
+namespace xscript::detail
 {
 using node_id = std::size_t;
-enum class kind : int
+enum class kind : std::uint8_t
 {
     NUMBER,
     MONEY,
@@ -13,7 +16,7 @@ enum class kind : int
     INDEX,
     POSITIVE_NUMBER
 };
-enum class op : int
+enum class op : std::uint8_t
 {
     CONSTANT,
     INPUT,
@@ -72,4 +75,4 @@ struct state
     fixings                        known_;
     day                            through_ = day::min();
 };
-}  // namespace tradescript::detail
+}  // namespace xscript::detail

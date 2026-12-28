@@ -1,10 +1,12 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 XSigma
+
 #include "model.h"
 
 #include <algorithm>
 #include <iterator>
 #include <utility>
 
-namespace tradescript
+namespace xscript
 {
 namespace
 {
@@ -53,7 +55,9 @@ public:
             if (peek() == '#')
             {
                 while (pos_ < source_.size() && peek() != '\n')
+                {
                     ++pos_;
+                }
             }
             else if (peek() == '\n')
             {
@@ -61,38 +65,56 @@ public:
                 line_start_ = ++pos_;
             }
             else if (peek() == ' ' || peek() == '\t' || peek() == '\r')
+            {
                 ++pos_;
+            }
             else
+            {
                 break;
+            }
         }
         start_ = pos_;
         if (pos_ == source_.size())
+        {
             return;
+        }
         char c = source_[pos_++];
         if (letter(c))
         {
             while (letter(peek()) || digit(peek()))
+            {
                 ++pos_;
+            }
         }
         else if (digit(c))
         {
             while (digit(peek()))
+            {
                 ++pos_;
+            }
             if (pos_ - start_ == 4 && peek() == '-' && peek(3) == '-' && digit(peek(1)) &&
                 digit(peek(2)) && digit(peek(4)) && digit(peek(5)))
+            {
                 pos_ += 6;
+            }
             else if (peek() == '.')
             {
                 ++pos_;
                 if (!digit(peek()))
+                {
                     fail("expected digits after decimal point");
+                }
                 while (digit(peek()))
+                {
                     ++pos_;
+                }
             }
         }
         else if ((c == '-' && peek() == '>') ||
                  (std::string_view("<>=!").find(c) != std::string_view::npos && peek() == '='))
+        {
             ++pos_;
+        }
     }
 
 private:
@@ -141,15 +163,25 @@ public:
                 expect(":");
                 kind type;
                 if (accept("Party"))
+                {
                     type = kind::PARTY;
+                }
                 else if (accept("Index"))
+                {
                     type = kind::INDEX;
+                }
                 else if (accept("Number"))
+                {
                     type = kind::NUMBER;
+                }
                 else if (accept("PositiveNumber"))
+                {
                     type = kind::POSITIVE_NUMBER;
+                }
                 else
+                {
                     lex_.fail("unknown parameter type");
+                }
                 result_.parameters_.emplace(name, type);
                 if (type == kind::NUMBER || type == kind::POSITIVE_NUMBER)
                 {
@@ -161,7 +193,9 @@ public:
         }
         expect("{");
         if (accept("swap"))
+        {
             result_.swap_ = swap_constructor();
+        }
         else
         {
             while (accept("let"))
@@ -174,7 +208,9 @@ public:
         }
         expect("}");
         if (!lex_.word().empty())
+        {
             lex_.fail("unexpected text after trade");
+        }
         return std::move(result_);
     }
 
@@ -182,23 +218,31 @@ private:
     bool accept(std::string_view text)
     {
         if (lex_.word() != text)
+        {
             return false;
+        }
         lex_.next();
         return true;
     }
     void expect(std::string_view text)
     {
         if (!accept(text))
+        {
             lex_.fail(
                 "expected '" + std::string(text) + "', got '" + std::string(lex_.word()) + "'");
+        }
     }
     std::string identifier()
     {
         auto name = lex_.word();
         if (name.size() > 128)
+        {
             lex_.fail("identifier too long");
+        }
         if (name.empty() || !letter(name.front()))
+        {
             lex_.fail("expected identifier");
+        }
         lex_.next();
         return std::string(name);
     }
@@ -221,17 +265,23 @@ private:
             "language"};
         auto                              name       = lex_.word();
         if (currency(name) || std::ranges::find(reserved, name) != std::end(reserved))
+        {
             lex_.fail("reserved name '" + std::string(name) + "'");
+        }
         if (names_.contains(std::string(name)) || result_.parameters_.contains(std::string(name)))
+        {
             lex_.fail("duplicate name '" + std::string(name) + "'");
+        }
         return identifier();
     }
     std::string parameter(kind type)
     {
         auto found = result_.parameters_.find(std::string(lex_.word()));
         if (found == result_.parameters_.end() || found->second != type)
+        {
             lex_.fail(
                 type == kind::INDEX ? "expected Index parameter" : "expected Party parameter");
+        }
         return identifier();
     }
     day date()
@@ -251,7 +301,9 @@ private:
     {
         bool negative = accept("-");
         if (lex_.word().empty() || !digit(lex_.word().front()))
+        {
             lex_.fail("expected numeric literal");
+        }
         auto   text = lex_.word();
         double result;
         try
@@ -272,12 +324,16 @@ private:
         expect("\"");
         auto start = lex_.offset();
         while (!lex_.word().empty() && lex_.word() != "\"")
+        {
             lex_.next();
+        }
         swap.convention_ = lex_.slice(start);
         if (swap.convention_.empty() ||
             swap.convention_.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") !=
                 std::string::npos)
+        {
             lex_.fail("invalid swap convention");
+        }
         expect("\"");
         auto field = [&](std::string_view name)
         {
@@ -291,21 +347,29 @@ private:
         auto count = lex_.word();
         if (count.empty() || count.front() == '0' || count.size() > 5 ||
             !std::ranges::all_of(count, digit))
+        {
             lex_.fail("expected positive tenor");
+        }
         lex_.next();
         if (lex_.word() != "M" && lex_.word() != "Y")
+        {
             lex_.fail("expected M or Y");
+        }
         swap.tenor_ = std::string(count) + identifier();
         field("notional");
         expect("[");
         do
         {
             if (!currency(lex_.word()))
+            {
                 lex_.fail("expected currency");
+            }
             auto   unit   = identifier();
             double amount = literal();
             if (amount <= 0)
+            {
                 lex_.fail("expected positive notional");
+            }
             swap.legs_.push_back({unit, amount, 0});
         } while (accept(","));
         expect("]");
@@ -314,7 +378,9 @@ private:
         for (std::size_t i = 0; i < swap.legs_.size(); ++i)
         {
             if (i != 0)
+            {
                 expect(",");
+            }
             swap.legs_[i].quote_ = literal();
         }
         expect("]");
@@ -324,13 +390,17 @@ private:
         swap.counterparty_ = parameter(kind::PARTY);
         expect(")");
         if (result_.parameters_.size() != 2 || swap.payer_ == swap.counterparty_)
+        {
             lex_.fail("swap requires two distinct Party parameters");
+        }
         return swap;
     }
     node_id add(expression node)
     {
         if (node.depth_ > 128 || result_.nodes_.size() >= 100000)
+        {
             lex_.fail("expression limit exceeded");
+        }
         result_.nodes_.push_back(std::move(node));
         return result_.nodes_.size() - 1;
     }
@@ -344,26 +414,36 @@ private:
                              std::string(operation.text_) + "'");
         };
         if (a.type_ == kind::BOOLEAN || b.type_ == kind::BOOLEAN)
+        {
             invalid();
+        }
         std::string unit = a.currency_;
         if (operation.code_ == op::MULTIPLY)
         {
             if (!unit.empty() && !b.currency_.empty())
+            {
                 invalid();
+            }
             if (unit.empty())
+            {
                 unit = b.currency_;
+            }
         }
         else if (operation.code_ == op::DIVIDE)
         {
             if (!b.currency_.empty())
             {
                 if (unit != b.currency_)
+                {
                     invalid();
+                }
                 unit.clear();
             }
         }
         else if (unit != b.currency_)
+        {
             invalid();
+        }
         auto type = unit.empty() ? kind::NUMBER : kind::MONEY;
         if (operation.precedence_ == 1)
         {
@@ -404,17 +484,25 @@ private:
             auto fixing    = date();
             auto available = accept(",") ? date() : fixing;
             if (available < fixing)
+            {
                 throw diagnostic(loc + "publication precedes fixing");
+            }
             expect(")");
             return add({op::OBSERVE, kind::NUMBER, loc, {}, name, 0, fixing, available});
         }
         if (accept("true"))
+        {
             return add({op::CONSTANT, kind::BOOLEAN, loc, {}, {}, 1});
+        }
         if (accept("false"))
+        {
             return add({op::CONSTANT, kind::BOOLEAN, loc, {}, {}, 0});
+        }
         std::string unit;
         if (currency(lex_.word()))
+        {
             unit = identifier();
+        }
         if (!unit.empty() || (!lex_.word().empty() && digit(lex_.word().front())))
         {
             double value;
@@ -432,20 +520,26 @@ private:
         }
         auto it = names_.find(std::string(lex_.word()));
         if (it == names_.end())
+        {
             lex_.fail("unknown expression '" + std::string(lex_.word()) + "'");
+        }
         lex_.next();
         return it->second;
     }
     node_id expr(int minimum = 1, unsigned depth = 0)
     {
         if (depth > 128)
+        {
             lex_.fail("expression nesting limit exceeded");
+        }
         auto lhs = primary(depth);
         while (true)
         {
             auto it = std::ranges::find(operators, lex_.word(), &binary_op::text_);
             if (it == std::end(operators) || it->precedence_ < minimum)
+            {
                 return lhs;
+            }
             auto loc = lex_.location();
             lex_.next();
             auto rhs = expr(it->precedence_ + 1, depth + 1);
@@ -463,19 +557,27 @@ private:
         auto        amount = expr();
         const auto& node   = result_.nodes_[amount];
         if (node.type_ != kind::MONEY)
+        {
             throw diagnostic(node.location_ + "payment amount must be money");
+        }
         day available = node.available_;
         for (const auto& guard : path_)
+        {
             available = std::max(available, result_.nodes_[guard.test_].available_);
+        }
         if (available > when)
+        {
             throw diagnostic(node.location_ + "payment on " + iso_date(when) +
                              " depends on information available " + iso_date(available));
+        }
         // A guard may be shared by many payments. Bound the total expanded path size.
         for (const auto& guard : path_)
         {
             path_bytes_ += guard.text_.size() + sizeof(guard);
-            if (path_bytes_ > 8 * 1024 * 1024)
+            if (path_bytes_ > std::size_t{8} * 1024 * 1024)
+            {
                 lex_.fail("expanded condition limit exceeded");
+            }
         }
         payment p{result_.payments_.size() + 1, when, payer, receiver, node.currency_};
         result_.payments_.push_back({std::move(p), amount, path_});
@@ -486,16 +588,22 @@ private:
         do
         {
             if (path_.size() >= 64)
+            {
                 lex_.fail("conditional nesting limit exceeded");
+            }
             auto start = lex_.offset();
             auto test  = expr();
             if (result_.nodes_[test].type_ != kind::BOOLEAN)
+            {
                 lex_.fail("if requires a boolean condition");
+            }
             path_.push_back({test, true, lex_.slice(start)});
             expect("then");
             bundle();
             if (!accept("else"))
+            {
                 break;
+            }
             path_.back().expected_ = false;
             if (!accept("if"))
             {
@@ -509,20 +617,30 @@ private:
     void bundle()
     {
         if (accept("empty"))
+        {
             return;
+        }
         bool any = false;
         while (true)
         {
             if (accept("if"))
+            {
                 conditional();
+            }
             else if (accept("pay"))
+            {
                 pay();
+            }
             else
+            {
                 break;
+            }
             any = true;
         }
         if (!any)
+        {
             lex_.fail("expected pay, if or empty");
+        }
     }
     std::size_t                    path_bytes_ = 0;
     lexer                          lex_;
@@ -539,8 +657,10 @@ std::string_view script::name() const
 }
 script parse(std::string_view source, std::string file)
 {
-    if (source.size() > 1024 * 1024)
+    if (source.size() > std::size_t{1024} * 1024)
+    {
         throw diagnostic(file + ": source exceeds 1 MiB");
+    }
     return script(std::make_shared<detail::program>(parser(source, std::move(file)).run()));
 }
-}  // namespace tradescript
+}  // namespace xscript

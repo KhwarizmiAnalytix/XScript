@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 XSigma
+
 #pragma once
 
 #include <chrono>
@@ -11,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-namespace tradescript
+namespace xscript
 {
 using day = std::chrono::sys_days;
 day         parse_date(std::string_view text);
@@ -131,4 +133,4 @@ std::vector<requirement> requirements(const contract& trade);
 /// Continue from remaining_ to avoid emitting a payment twice.
 advancement            advance(const contract& trade, day through, const fixings& history);
 std::vector<cash_flow> evaluate(const contract& trade, const fixings& scenario);
-}  // namespace tradescript
+}  // namespace xscript

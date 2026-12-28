@@ -2,7 +2,7 @@
 
 The starting point is [LexiFi's public contract description](https://www.lexifi.com/blog/structured-thoughts/contract-description-language/).
 A contract can be inspected before any market values exist, and applying events
-produces a smaller set of obligations. TradeScript defines its own syntax.
+produces a smaller set of obligations. XScript defines its own syntax.
 
 ## Implementation
 
@@ -14,7 +14,7 @@ produces a smaller set of obligations. TradeScript defines its own syntax.
   for one operation. It removes resolved conditions and retains unpaid obligations
   with their original IDs. Caller-owned snapshots allow alternative scenarios
   without changing earlier states.
-- [Swap adapter](../include/tradescript/instruments.h) maps a standalone
+- [Swap adapter](../include/xscript/instruments.h) maps a standalone
   constructor into Instruments. The core stays usable with just the C++ standard
   library. Compounded rates and cash-flow schedules stay in Instruments.
 

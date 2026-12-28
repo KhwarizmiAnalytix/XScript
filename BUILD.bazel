@@ -1,29 +1,69 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
+
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
+load("@rules_pkg//pkg:install.bzl", "pkg_install")
+load("@rules_pkg//pkg:pkg.bzl", "pkg_tar")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//bazel:distribution.bzl", "xscript_distribution", "shared_consumer")
+
+package(default_visibility = ["//visibility:public"])
 
 cc_library(
-    name = "tradescript_lib",
-    srcs = [
-        "src/lifecycle.cpp",
-        "src/model.h",
-        "src/parser.cpp",
-        "src/values.cpp",
-    ],
-    hdrs = ["include/tradescript/tradescript.h"],
+    name = "xscript_lib",
+    srcs = ["src/lifecycle.cpp", "src/model.h", "src/parser.cpp", "src/values.cpp"],
+    hdrs = ["include/xscript/xscript.h"],
     includes = ["include"],
-    visibility = ["//visibility:public"],
+    linkstatic = True,
 )
 
+cc_shared_library(
+    name = "xscript_shared",
+    shared_lib_name = select({"@platforms//os:windows": "XScript.dll", "@platforms//os:macos": "libXScript.dylib", "//conditions:default": "libXScript.so"}),
+    deps = [":xscript_lib"],
+    tags = ["manual"],
+)
+shared_consumer(name = "xscript_dynamic", library = ":xscript_lib", shared = ":xscript_shared", tags = ["manual"])
+alias(name = "XScript", actual = select({"//bazel:shared_libs": ":xscript_dynamic", "//conditions:default": ":xscript_lib"}))
+xscript_distribution(
+    name = "xscript_distribution",
+    headers = ["include/xscript/xscript.h"],
+    library = select({"//bazel:shared_libs": ":xscript_shared", "//conditions:default": ":xscript_lib"}),
+    standard = select({"//bazel:cxx23": "23", "//conditions:default": "20"}),
+    shared = select({"//bazel:shared_libs": True, "//conditions:default": False}),
+    windows = select({"@platforms//os:windows": True, "//conditions:default": False}),
+    macos = select({"@platforms//os:macos": True, "//conditions:default": False}),
+)
+pkg_tar(name = "xscript_pkg_tar", srcs = [":xscript_distribution"])
+pkg_install(name = "install", srcs = [":xscript_distribution"])
+
+
 cc_binary(
-    name = "tradescript",
+    name = "xscript",
     srcs = ["src/main.cpp"],
-    deps = [":tradescript_lib"],
+    deps = [":XScript"],
 )
 
 cc_test(
     name = "contracts",
-    srcs = ["Testing/Cxx/TestTradeScript.cpp"],
+    size = "small",
+    srcs = ["Testing/Cxx/TestXScript.cpp"],
     data = glob(["Examples/*.trade", "Testing/Reference/*.csv"]),
-    deps = [":tradescript_lib"],
+    deps = [":XScript"],
+)
+
+cc_test(
+    name = "xscript_consumer_test",
+    size = "small",
+    srcs = ["Testing/Consumer/main.cpp"],
+    deps = [":XScript"],
+)
+
+cc_test(
+    name = "swap_terms",
+    size = "small",
+    srcs = ["Testing/Cxx/TestInstruments.cpp"],
+    data = ["Examples/FiveYearOIS.trade"],
+    deps = [":XScript"],
 )

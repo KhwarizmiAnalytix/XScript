@@ -1,0 +1,4 @@
+[codespell]
+ignore-words-list = thirdparty,nd
+skip = .git,.github,.vscode,.venv,.lintbin,.build-backups,ThirdParty,build*,out,bazel-*
+check-hidden = no

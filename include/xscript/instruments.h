@@ -1,10 +1,12 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 XSigma
+
 #pragma once
 
 #include "ir/resolver/swap.h"
 #include "ir/swap.h"
-#include "tradescript/tradescript.h"
+#include "xscript/xscript.h"
 
-namespace tradescript
+namespace xscript
 {
 /// Register the convention calendars with DateTime before calling this adapter.
 inline instruments::ir::swap make_swap(const script& code, const terms& parties)
@@ -28,9 +30,11 @@ inline instruments::ir::swap make_swap(const script& code, const terms& parties)
     for (std::size_t i = 0; i < swap.legs_.size(); ++i)
     {
         if (trade.legs().at(i).currency_.to_string() != swap.legs_[i].currency_)
+        {
             throw diagnostic(
                 "currency differs from swap convention on leg " + std::to_string(i + 1));
+        }
     }
     return trade;
 }
-}  // namespace tradescript
+}  // namespace xscript

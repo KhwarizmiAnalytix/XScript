@@ -1,5 +1,9 @@
 common --enable_platform_specific_config
+common --lockfile_mode=error
 build:linux --cxxopt=-std=c++20 --host_cxxopt=-std=c++20
 build:macos --cxxopt=-std=c++20 --host_cxxopt=-std=c++20
 build:windows --cxxopt=/std:c++20 --host_cxxopt=/std:c++20
 test --test_output=errors
+build:asan --copt=-fsanitize=address --linkopt=-fsanitize=address --copt=-fno-omit-frame-pointer
+build:ubsan --copt=-fsanitize=undefined --linkopt=-fsanitize=undefined --copt=-fno-omit-frame-pointer
+coverage --combined_report=lcov --instrumentation_filter=//:xscript_lib

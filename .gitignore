@@ -3,3 +3,16 @@
 /.cache/
 .DS_Store
 compile_commands.json
+__pycache__/
+*.pyc
+.lintbin/
+.venv/
+.lintrunner-cache/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.build-backups/
+cmake-build-*/
+out/
+logs/
+*.profraw
