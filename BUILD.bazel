@@ -1,0 +1,29 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+cc_library(
+    name = "tradescript_lib",
+    srcs = [
+        "src/lifecycle.cpp",
+        "src/model.h",
+        "src/parser.cpp",
+        "src/values.cpp",
+    ],
+    hdrs = ["include/tradescript/tradescript.h"],
+    includes = ["include"],
+    visibility = ["//visibility:public"],
+)
+
+cc_binary(
+    name = "tradescript",
+    srcs = ["src/main.cpp"],
+    deps = [":tradescript_lib"],
+)
+
+cc_test(
+    name = "contracts",
+    srcs = ["Testing/Cxx/TestTradeScript.cpp"],
+    data = glob(["Examples/*.trade", "Testing/Reference/*.csv"]),
+    deps = [":tradescript_lib"],
+)

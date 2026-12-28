@@ -1,0 +1,8 @@
+language 1
+trade Bond(issuer: Party, holder: Party) {
+    let principal = EUR 1000
+    let coupon = principal * 0.03
+    pay issuer -> holder on 2028-01-07 amount coupon
+    pay issuer -> holder on 2029-01-09 amount coupon
+    pay issuer -> holder on 2029-01-09 amount principal
+}

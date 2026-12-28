@@ -1,0 +1,26 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  core:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        shared: ['ON', 'OFF']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DBUILD_SHARED_LIBS=${{ matrix.shared }} -DCMAKE_INSTALL_PREFIX="$PWD/build/prefix"
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure
+      - run: cmake --install build
+      - run: build/prefix/bin/tradescript check Examples/TwoDateNote.trade
+      - run: cmake -S Testing/Consumer -B build/consumer -DCMAKE_PREFIX_PATH="$PWD/build/prefix"
+      - run: cmake --build build/consumer && ctest --test-dir build/consumer --output-on-failure
+  bazel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bazel-contrib/setup-bazel@v0.15.0
+      - run: bazel test //...

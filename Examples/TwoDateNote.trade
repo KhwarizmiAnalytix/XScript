@@ -1,0 +1,16 @@
+language 1
+trade TwoDateNote(issuer: Party, holder: Party, index: Index, initial: PositiveNumber) {
+    let principal = EUR 1000
+    let first = observe(index, 2028-01-05) / initial
+    let final = observe(index, 2029-01-05) / initial
+
+    if first >= 1 then
+        pay issuer -> holder on 2028-01-07 amount principal * 1.08
+    else if final >= 1 then
+        pay issuer -> holder on 2029-01-09 amount principal * 1.16
+    else if final < 0.60 then
+        pay issuer -> holder on 2029-01-09 amount principal * final
+    else
+        pay issuer -> holder on 2029-01-09 amount principal
+    end
+}

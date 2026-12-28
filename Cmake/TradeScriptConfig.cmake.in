@@ -1,0 +1,10 @@
+@PACKAGE_INIT@
+include("${CMAKE_CURRENT_LIST_DIR}/TradeScriptTargets.cmake")
+if("Instruments" IN_LIST TradeScript_FIND_COMPONENTS AND
+   EXISTS "${CMAKE_CURRENT_LIST_DIR}/TradeScriptInstrumentsTargets.cmake")
+    include(CMakeFindDependencyMacro)
+    find_dependency(Instruments CONFIG)
+    include("${CMAKE_CURRENT_LIST_DIR}/TradeScriptInstrumentsTargets.cmake")
+    set(TradeScript_Instruments_FOUND TRUE)
+endif()
+check_required_components(TradeScript)

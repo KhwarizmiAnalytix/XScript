@@ -1,0 +1,109 @@
+# TradeScript
+
+TradeScript is a C++20 library and command-line tool for describing financial
+contracts. A `.trade` file specifies payments, observations and conditions.
+Bind it to parties and trade parameters, inspect potential cash flows, then
+apply fixings to find out what is due and what remains.
+
+```text
+language 1
+trade EuropeanCall(bank: Party, client: Party, index: Index, strike: PositiveNumber) {
+    let level = observe(index, 2028-01-05, 2028-01-06)
+    if level > strike then
+        pay bank -> client on 2028-01-07 amount EUR 1 * (level - strike)
+    end
+}
+```
+
+[Language guide](docs/language.md) · [Examples](Examples) · [C++ API](include/tradescript/tradescript.h) · [Design](docs/design.md)
+
+## Try the two-date note
+
+The core uses the C++ standard library. Build with CMake 3.20 or newer.
+
+```sh
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+build/tradescript check Examples/TwoDateNote.trade
+build/tradescript requirements Examples/TwoDateNote.trade issuer=A holder=B index=X initial=100
+build/tradescript advance Examples/TwoDateNote.trade issuer=A holder=B index=X initial=100 \
+    --through 2028-01-05 X@2028-01-05=100
+```
+
+The first fixing triggers early redemption. The cash is due two days later.
+
+```text
+pending #1 2028-01-07 A -> B EUR 1080
+```
+
+For a path that survives to the second fixing, run
+
+```sh
+build/tradescript evaluate Examples/TwoDateNote.trade issuer=A holder=B index=X initial=100 \
+    X@2028-01-05=95 X@2029-01-05=55
+```
+
+```text
+due #3 2029-01-09 A -> B EUR 550
+```
+
+Each CLI invocation starts from the original booking. Use the C++ API to
+continue from a previous result. The CLI returns 0 on success, 1 for an error
+and 2 when `advance` needs missing history. Monetary results are undiscounted,
+with no settlement rounding. The examples use fictional data.
+
+## Use from C++
+
+Install with `cmake --install build --prefix "$PWD/build/prefix"`. Use
+`find_package(TradeScript CONFIG REQUIRED)` and link `TradeScript::TradeScript`.
+See [the installed consumer](Testing/Consumer).
+
+```cpp
+#include <tradescript/tradescript.h>
+
+namespace ts = tradescript;
+auto code = ts::parse(source, "TwoDateNote.trade");
+auto note = ts::bind(code, {{"issuer","A"}, {"holder","B"}, {"index","X"}, {"initial","100"}});
+auto fixing = ts::parse_date("2028-01-05");
+auto first = ts::advance(note, fixing, {{{"X", fixing}, 100}});
+auto pending = ts::requirements(first.remaining_);
+auto paid = ts::advance(first.remaining_, ts::parse_date("2028-01-07"), {});
+// paid.due_ contains one payment. paid.remaining_.empty() is true.
+```
+
+## Native swaps
+
+[FiveYearOIS.trade](Examples/FiveYearOIS.trade) uses the optional CMake adapter
+for [Instruments](https://github.com/KhwarizmiAnalytix/Instruments). Build it
+against a consistent installation of Instruments and its dependencies.
+
+```sh
+cmake -S . -B build-native -DTRADESCRIPT_WITH_INSTRUMENTS=ON -DCMAKE_PREFIX_PATH="$PREFIX"
+cmake --build build-native
+ctest --test-dir build-native --output-on-failure
+```
+
+For an installed adapter, request `find_package(TradeScript CONFIG REQUIRED COMPONENTS Instruments)`
+and link `TradeScript::Instruments`. Register the calendars referenced by the
+Instruments catalog before constructing a swap.
+
+```cpp
+#include <tradescript/instruments.h>
+
+auto swap = tradescript::make_swap(tradescript::parse(source), {{"bank","A"}, {"client","B"}});
+auto resolved = instruments::ir::resolve(swap);
+```
+
+The CLI checks swap syntax and bindings. The C++ adapter validates the native
+convention and leg currencies. Use Instruments for schedule resolution and PV.
+[The integration test](Testing/Cxx/TestInstruments.cpp) compares a scripted swap
+with a direct construction using weekend-only calendars and a flat 2% test curve.
+
+## Development
+
+- Run `bazel test //...` for the core and `bazel run //:tradescript -- --help` for the CLI.
+- Run `Scripts/verify.sh` with Ninja, Clang, clang-format and clang-tidy available to
+  check formatting, static analysis, static and shared builds, CLI tests and installed
+  consumers. Supply an absolute Instruments installation prefix as the first argument
+  to also run the swap integration.

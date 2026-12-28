@@ -1,0 +1,134 @@
+#pragma once
+
+#include <chrono>
+#include <compare>
+#include <cstddef>
+#include <map>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace tradescript
+{
+using day = std::chrono::sys_days;
+day         parse_date(std::string_view text);
+std::string iso_date(day date);
+double      parse_number(std::string_view text);
+
+class diagnostic : public std::runtime_error
+{
+public:
+    using std::runtime_error::runtime_error;
+};
+
+struct fixing_key
+{
+    std::string index_;
+    day         date_;
+    auto        operator<=>(const fixing_key&) const = default;
+};
+using fixings = std::map<fixing_key, double>;
+using terms   = std::map<std::string, std::string>;
+
+struct observation
+{
+    fixing_key key_;
+    day        available_;
+    auto       operator<=>(const observation&) const = default;
+};
+
+struct payment
+{
+    std::size_t id_;
+    day         date_;
+    std::string payer_;
+    std::string receiver_;
+    std::string currency_;
+    bool        operator==(const payment&) const = default;
+};
+
+struct cash_flow
+{
+    payment payment_;
+    double  amount_;
+    bool    operator==(const cash_flow&) const = default;
+};
+
+struct requirement
+{
+    payment                  payment_;
+    std::vector<std::string> conditions_;
+    std::vector<observation> observations_;
+    std::optional<double>    known_amount_;
+};
+
+struct swap_leg
+{
+    std::string currency_;
+    double      notional_;
+    double      quote_;
+};
+struct swap_terms
+{
+    std::string           convention_;
+    day                   start_;
+    std::string           tenor_;
+    std::vector<swap_leg> legs_;
+    std::string           payer_;
+    std::string           counterparty_;
+};
+
+namespace detail
+{
+struct program;
+struct state;
+}  // namespace detail
+struct advancement;
+class contract;
+class script
+{
+public:
+    std::string_view name() const;
+    bool             is_swap() const;
+    swap_terms       bind_swap(const terms& inputs) const;
+
+private:
+    explicit script(std::shared_ptr<const detail::program> code);
+    std::shared_ptr<const detail::program> code_;
+    friend script                          parse(std::string_view, std::string);
+    friend contract                        bind(const script&, const terms&);
+};
+
+/// Parse and statically check all branches, including observation availability.
+script parse(std::string_view source, std::string file = "<input>");
+
+class contract
+{
+public:
+    bool empty() const;
+
+private:
+    explicit contract(std::shared_ptr<const detail::state> data);
+    std::shared_ptr<const detail::state> data_;
+    friend contract                      bind(const script&, const terms&);
+    friend std::vector<requirement>      requirements(const contract&);
+    friend advancement                   advance(const contract&, day, const fixings&);
+};
+
+struct advancement
+{
+    std::vector<cash_flow>  due_;
+    contract                remaining_;
+    std::vector<fixing_key> missing_;
+};
+
+contract                 bind(const script& source, const terms& inputs);
+std::vector<requirement> requirements(const contract& trade);
+/// Inclusive cutoff. Missing published values block only dependent obligations.
+/// Continue from remaining_ to avoid emitting a payment twice.
+advancement            advance(const contract& trade, day through, const fixings& history);
+std::vector<cash_flow> evaluate(const contract& trade, const fixings& scenario);
+}  // namespace tradescript

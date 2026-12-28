@@ -1,0 +1,4 @@
+language 1
+trade FixedPayment(bank: Party, client: Party) {
+    pay bank -> client on 2028-01-07 amount EUR 1000
+}

@@ -1,0 +1,8 @@
+language 1
+trade EuropeanCall(bank: Party, client: Party, index: Index, strike: PositiveNumber) {
+    # Published the next day. One EUR per index point above the strike.
+    let level = observe(index, 2028-01-05, 2028-01-06)
+    if level > strike then
+        pay bank -> client on 2028-01-07 amount EUR 1 * (level - strike)
+    end
+}
