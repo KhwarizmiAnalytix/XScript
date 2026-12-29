@@ -5,7 +5,10 @@ include(Cmake/XScriptOptions.cmake)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-add_library(XScript src/parser.cpp src/lifecycle.cpp src/values.cpp)
+add_library(
+  XScript src/parser.cpp src/binding.cpp src/lifecycle.cpp src/types.cpp
+          src/ir.cpp src/values.cpp
+)
 add_library(XScript::XScript ALIAS XScript)
 target_compile_features(XScript PUBLIC cxx_std_${XSCRIPT_CXX_STANDARD})
 xscript_apply_options(XScript)
@@ -43,6 +46,12 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     xscript_apply_options(xscript_semantics_tests)
     target_link_libraries(xscript_semantics_tests PRIVATE XScript)
     add_test(NAME semantics COMMAND xscript_semantics_tests)
+    add_executable(xscript_typed_tests Testing/Cxx/TestTyped.cpp)
+    xscript_apply_options(xscript_typed_tests)
+    target_link_libraries(xscript_typed_tests PRIVATE XScript)
+    add_test(NAME typed COMMAND xscript_typed_tests
+             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
     # Built with the tests so it cannot rot. The smoke run checks no timings.
     add_executable(bench_xscript Testing/Benchmark/BenchXScript.cpp)
     xscript_apply_options(bench_xscript)
@@ -77,7 +86,7 @@ elseif(UNIX)
   )
 endif()
 install(TARGETS xscript_cli)
-install(FILES include/xscript/xscript.h
+install(FILES include/xscript/xscript.h include/xscript/ir.h
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/xscript
 )
 install(EXPORT XScriptTargets NAMESPACE XScript:: DESTINATION ${config_dir})
@@ -132,7 +141,13 @@ if(TARGET xscript_tests)
   )
   if(XSCRIPT_ENABLE_COVERAGE)
     set_tests_properties(
-      contracts semantics benchmark_smoke cli consumer ${swap_test}
+      contracts
+      semantics
+      typed
+      benchmark_smoke
+      cli
+      consumer
+      ${swap_test}
       PROPERTIES ENVIRONMENT
                  "LLVM_PROFILE_FILE=${PROJECT_BINARY_DIR}/%p.profraw"
     )

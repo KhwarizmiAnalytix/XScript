@@ -16,39 +16,77 @@ namespace
 using namespace detail;
 observation request(const state& data, const expression& node)
 {
-    return {{data.terms_.at(node.name_), node.fixing_}, node.available_};
+    return {{data.observables_->at(node.name_).key(), node.fixing_}, node.available_};
 }
 
-double calculate(const expression& node, double lhs, double rhs)
+double calculate(const expression& node, double x, double y, double z)
 {
+    auto fail = [&](const char* reason) { throw diagnostic(node.location_ + reason); };
     switch (node.op_)
     {
-    case op::ADD:
-        return lhs + rhs;
-    case op::SUBTRACT:
-        return lhs - rhs;
-    case op::MULTIPLY:
-        return lhs * rhs;
-    case op::DIVIDE:
-        if (rhs == 0)
+    case op::add:
+        return x + y;
+    case op::subtract:
+        return x - y;
+    case op::multiply:
+    case op::convert:
+        return x * y;
+    case op::divide:
+        if (y == 0)
         {
-            throw diagnostic(node.location_ + "division by zero");
+            fail("division by zero");
         }
-        return lhs / rhs;
-    case op::LT:
-        return lhs < rhs;
-    case op::LE:
-        return lhs <= rhs;
-    case op::GT:
-        return lhs > rhs;
-    case op::GE:
-        return lhs >= rhs;
-    case op::EQ:
-        return lhs == rhs;
-    case op::NE:
-        return lhs != rhs;
+        return x / y;
+    case op::inverse:
+        if (x == 0)
+        {
+            fail("division by zero");
+        }
+        return 1 / x;
+    case op::less:
+        return x < y;
+    case op::less_equal:
+        return x <= y;
+    case op::greater:
+        return x > y;
+    case op::greater_equal:
+        return x >= y;
+    case op::equal:
+        return x == y;
+    case op::not_equal:
+        return x != y;
+    case op::logical_not:
+        return x == 0;
+    case op::minimum:
+        return std::min(x, y);
+    case op::maximum:
+        return std::max(x, y);
+    case op::absolute:
+        return std::abs(x);
+    case op::clamp:
+        if (y > z)
+        {
+            fail("clamp bounds are reversed");
+        }
+        return std::clamp(x, y, z);
+    case op::exponential:
+        return std::exp(x);
+    case op::logarithm:
+        if (x <= 0)
+        {
+            fail("logarithm of a non-positive value");
+        }
+        return std::log(x);
+    case op::square_root:
+        if (x < 0)
+        {
+            fail("square root of a negative value");
+        }
+        return std::sqrt(x);
+    case op::power:
+        return std::pow(x, y);
     default:
-        throw std::logic_error("expected binary operation");
+        throw std::logic_error("expected an operator");
     }
 }
 
@@ -74,11 +112,11 @@ private:
     {
         switch (node.op_)
         {
-        case op::CONSTANT:
+        case op::constant:
             return node.value_;
-        case op::INPUT:
+        case op::input:
             return data_.numbers_.at(node.name_);
-        case op::OBSERVE:
+        case op::observe:
         {
             if (node.available_ > data_.through_)
             {
@@ -95,17 +133,39 @@ private:
             {
                 throw diagnostic(node.location_ + "non-finite fixing for " + key.index_);
             }
+            if (node.type_ == value_type::fx_rate && it->second <= 0)
+            {
+                throw diagnostic(node.location_ + "non-positive FX fixing for " + key.index_);
+            }
             return it->second;
+        }
+        case op::logical_and:
+        case op::logical_or:
+        {
+            // The right side is not evaluated until the left one needs it.
+            auto lhs = value(node.args_[0]);
+            if (!lhs || (*lhs != 0) == (node.op_ == op::logical_or))
+            {
+                return lhs;
+            }
+            return value(node.args_[1]);
         }
         default:
         {
-            auto lhs = value(node.left_);
-            auto rhs = value(node.right_);
-            if (!lhs || !rhs)
+            double args[3]{};
+            bool   known = true;
+            for (unsigned i = 0; i < node.arity_; ++i)
+            {
+                // Visit every operand so all missing fixings are reported.
+                auto arg = value(node.args_[i]);
+                known    = known && arg.has_value();
+                args[i]  = arg.value_or(0);
+            }
+            if (!known)
             {
                 return {};
             }
-            double result = calculate(node, *lhs, *rhs);
+            double result = calculate(node, args[0], args[1], args[2]);
             if (!std::isfinite(result))
             {
                 throw diagnostic(node.location_ + "non-finite result");
@@ -137,7 +197,7 @@ void published(const state& data, day through, const fixings& history, Visit vis
 {
     for (const auto& node : data.code_->nodes_)
     {
-        if (node.op_ != op::OBSERVE || node.available_ > through)
+        if (node.op_ != op::observe || node.available_ > through)
         {
             continue;
         }
@@ -164,7 +224,7 @@ void collect(const state& data, node_id id, std::set<node_id>& seen, std::set<ob
         return;
     }
     const auto& node = data.code_->nodes_[id];
-    if (node.op_ == op::OBSERVE)
+    if (node.op_ == op::observe)
     {
         auto obs = request(data, node);
         if (obs.available_ > data.through_ || !data.known_.contains(obs.key_))
@@ -172,10 +232,9 @@ void collect(const state& data, node_id id, std::set<node_id>& seen, std::set<ob
             out.insert(std::move(obs));
         }
     }
-    else if (node.op_ != op::CONSTANT && node.op_ != op::INPUT)
+    for (unsigned i = 0; i < node.arity_; ++i)
     {
-        collect(data, node.left_, seen, out);
-        collect(data, node.right_, seen, out);
+        collect(data, node.args_[i], seen, out);
     }
 }
 }  // namespace
@@ -211,54 +270,6 @@ swap_terms script::bind_swap(const terms& inputs) const
         throw diagnostic("expected distinct, nonempty swap parties");
     }
     return result;
-}
-
-contract bind(const script& source, const terms& inputs)
-{
-    if (source.is_swap())
-    {
-        throw diagnostic("standalone swaps require the Instruments adapter (make_swap)");
-    }
-    auto data    = std::make_shared<detail::state>();
-    data->code_  = source.code_;
-    data->terms_ = inputs;
-    for (const auto& [name, type] : source.code_->parameters_)
-    {
-        auto it = inputs.find(name);
-        if (it == inputs.end() || it->second.empty())
-        {
-            throw diagnostic("missing parameter '" + name + "'");
-        }
-        if (type == kind::NUMBER || type == kind::POSITIVE_NUMBER)
-        {
-            double value = parse_number(it->second);
-            if (type == kind::POSITIVE_NUMBER && value <= 0)
-            {
-                throw diagnostic(name + " must be positive");
-            }
-            data->numbers_.emplace(name, value);
-        }
-    }
-    for (const auto& [name, value] : inputs)
-    {
-        if (!source.code_->parameters_.contains(name))
-        {
-            throw diagnostic("unexpected parameter '" + name + "'");
-        }
-    }
-    data->active_ = source.code_->payments_;
-    for (auto& item : data->active_)
-    {
-        auto& p     = item.payment_;
-        p.payer_    = inputs.at(p.payer_);
-        p.receiver_ = inputs.at(p.receiver_);
-        if (p.payer_ == p.receiver_)
-        {
-            throw diagnostic("payer and receiver must differ");
-        }
-    }
-    // Eliminate conditions fully determined by the booking terms.
-    return xscript::advance(contract(data), day::min(), {}).remaining_;
 }
 
 std::vector<requirement> requirements(const contract& trade)

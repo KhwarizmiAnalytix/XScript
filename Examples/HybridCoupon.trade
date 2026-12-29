@@ -1,0 +1,19 @@
+# One observation date of the equity, FX and CMS coupon condition.
+# The coupon is converted to the FX quote currency at the observation date.
+language 2
+trade HybridCoupon(issuer: Party, holder: Party,
+                   eq_eur: Equity<EUR>, eq_usd: Equity<USD>, fx: FxPair<EUR, USD>,
+                   long_tenor: Tenor, cms_long: CmsRate<EUR, long_tenor>,
+                   cms_short: CmsRate<EUR, 2Y>,
+                   notional: Money<EUR>, coupon: Rate,
+                   start: Date, observation: Date, settlement: Date) {
+    let worst = min(observe(eq_eur, observation) / observe(eq_eur, start),
+                    observe(eq_usd, observation) / observe(eq_usd, start))
+    let currency_level = observe(fx, observation) / observe(fx, start)
+    let spread = observe(cms_long, observation) - observe(cms_short, observation)
+
+    if worst >= 0.80 and currency_level >= 0.90 and spread >= 0 then
+        pay issuer -> holder on settlement
+            amount convert(notional * coupon, observe(fx, observation))
+    end
+}

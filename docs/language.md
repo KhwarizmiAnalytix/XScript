@@ -85,7 +85,75 @@ It has no intraday ordering or automatic holiday adjustment.
 6. `evaluate` resolves the whole remaining path with supplied scenario values.
    It fails if an active payment needs an unavailable input.
 
-## Native constructor
+## Language 2: types and observables
+
+`language 2` adds the following. Version 1 files are unchanged, and the new
+words stay ordinary names there. [HybridCoupon](../Examples/HybridCoupon.trade)
+uses most of them. Schedules and state are not part of it yet, and the standalone
+swap constructor is not accepted.
+
+### Parameters
+
+| Type | Bound as | Value in expressions |
+|---|---|---|
+| `Number`, `PositiveNumber`, `Rate`, `Integer` | decimal | number |
+| `Boolean` | `true` or `false` | boolean |
+| `Money<ccy>` | `EUR 1000` | money |
+| `FxRate<base, quote>` | positive decimal | FX rate, quote per unit of base |
+| `Date` | `2028-01-05` | a date in `observe` and `pay ... on` |
+| `Currency` | `EUR` | a unit in types and literals (`ccy 100`) |
+| `Tenor` | `6M`, `10Y` | a tenor in rate types |
+| `Equity<ccy>` | identifier | observes money |
+| `FxPair<base, quote>` | identifier | observes an FX rate |
+| `RateIndex<ccy, tenor>`, `CmsRate<ccy, tenor>` | identifier | observes a number |
+| `External<category>` | identifier | observes a number |
+| `Index`, `Party` | identifier | as in version 1 |
+
+Observable identifiers use letters, digits, `.`, `_` and `-`. A currency or
+tenor in a type is a literal or the name of a parameter.
+
+### Expressions
+
+`or` binds most loosely, then `and`, `not` and the comparisons.
+
+| Function | Operands | Result |
+|---|---|---|
+| `min`, `max` | two or more of one unit | that unit |
+| `abs`, `clamp(x, low, high)` | one unit | that unit |
+| `exp`, `log`, `sqrt`, `pow(x, y)` | numbers | number |
+| `convert(amount, quote)` | money in the base currency, FX rate | money in the quote currency |
+| `inverse(quote)` | FX rate | FX rate with the pair reversed |
+
+Money times money, money times an FX rate and arithmetic across currencies are
+rejected. Money divided by money of one currency, or an FX rate divided by the
+same pair, is a number.
+
+### Fixing keys
+
+`fixing_key::index_` is the canonical key of the observable. An `Index` keeps its
+bound name.
+
+```text
+equity:EUR:SX5E        fx:EUR/USD:WMR        rate:EUR:6M:EURIBOR
+cms:EUR:10Y:EURCMS     external:commodity:BRENT
+```
+
+On the command line, `equity:EUR:SX5E@2028-01-05=120` supplies a fixing, and
+quote a money parameter, as in `"strike=EUR 100"`.
+
+### Dates
+
+With a `Date` parameter, the publication and payment order can only be checked
+once dates are known, so `bind` reports those errors.
+
+## Inspecting a contract
+
+[`xscript/ir.h`](../include/xscript/ir.h) gives a read-only view of what the
+unpaid obligations can still reach: typed nodes with source spans, observation
+slots, and payments with their conditions. An `observation_provider` answers
+typed requests, and `supply` turns its answers into the history that `advance`
+and `evaluate` accept. `xscript inspect` prints the canonical dump.
+
 
 [FiveYearOIS](../Examples/FiveYearOIS.trade) shows the required field order.
 A standalone swap takes two party parameters, a quoted convention key, a start

@@ -1,0 +1,7 @@
+language 2
+trade Digital(seller: Party, buyer: Party, underlying: Equity<EUR>, strike: Money<EUR>,
+              payout: Money<EUR>, expiry: Date, settlement: Date) {
+    if observe(underlying, expiry) >= strike then
+        pay seller -> buyer on settlement amount payout
+    end
+}

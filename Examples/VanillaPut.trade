@@ -1,0 +1,6 @@
+language 2
+trade VanillaPut(seller: Party, buyer: Party, underlying: Equity<EUR>, strike: Money<EUR>,
+                 units: PositiveNumber, expiry: Date, settlement: Date) {
+    let level = observe(underlying, expiry)
+    pay seller -> buyer on settlement amount units * max(strike - level, EUR 0)
+}

@@ -1,6 +1,7 @@
-# Version 1 semantic invariants
+# Semantic invariants
 
-This page states what `language 1` contracts and the lifecycle API guarantee.
+This page states what contracts and the lifecycle API guarantee. It applies to
+`language 1` and `language 2` unless a line says otherwise.
 [The language guide](language.md) describes the syntax. A later compiled
 evaluator must reproduce these results, with the interpreter in
 `src/lifecycle.cpp` as the reference. Each invariant is checked by
@@ -20,6 +21,18 @@ evaluator must reproduce these results, with the interpreter in
   rounding.
 - Division by zero and non-finite results or fixings raise `diagnostic` when
   they are evaluated.
+
+## Units (`language 2`)
+
+- Money carries a currency, and an FX rate carries a currency pair. Both are
+  checked by `parse`. A currency given by a parameter matches only itself, even
+  if a booking binds it to the same code as a literal.
+- Only `convert` changes currency, and only from the quote's base currency.
+  `inverse` reverses a quote.
+- `Rate` is a plain decimal number. It is not a separate dimension yet.
+- A supplied FX fixing must be positive.
+- `and` and `or` evaluate the right side only when the left side does not
+  decide the result.
 
 ## Time
 
@@ -73,6 +86,10 @@ evaluator must reproduce these results, with the interpreter in
 - The source declares `language 1`. A change that would alter the meaning of,
   or reject, an accepted `language 1` file requires a new language number.
   Version 1 files keep version 1 behaviour.
+- `language 2` is provisional until schedules and state are added. Until then
+  its files can need changes.
+- The contract IR carries its own `kSchemaVersion`. Its dump and fingerprint can
+  differ between schema versions.
 - Public functions and struct layouts are kept within a minor release. New
   behaviour arrives as a new function, such as `advance_strict`.
 - Before 1.0, a minor release can break the C++ API or ABI. The release notes

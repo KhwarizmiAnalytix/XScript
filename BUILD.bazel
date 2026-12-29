@@ -12,8 +12,16 @@ package(default_visibility = ["//visibility:public"])
 
 cc_library(
     name = "xscript_lib",
-    srcs = ["src/lifecycle.cpp", "src/model.h", "src/parser.cpp", "src/values.cpp"],
-    hdrs = ["include/xscript/xscript.h"],
+    srcs = [
+        "src/binding.cpp",
+        "src/ir.cpp",
+        "src/lifecycle.cpp",
+        "src/model.h",
+        "src/parser.cpp",
+        "src/types.cpp",
+        "src/values.cpp",
+    ],
+    hdrs = ["include/xscript/ir.h", "include/xscript/xscript.h"],
     includes = ["include"],
     linkstatic = True,
 )
@@ -28,7 +36,7 @@ shared_consumer(name = "xscript_dynamic", library = ":xscript_lib", shared = ":x
 alias(name = "XScript", actual = select({"//bazel:shared_libs": ":xscript_dynamic", "//conditions:default": ":xscript_lib"}))
 xscript_distribution(
     name = "xscript_distribution",
-    headers = ["include/xscript/xscript.h"],
+    headers = ["include/xscript/ir.h", "include/xscript/xscript.h"],
     library = select({"//bazel:shared_libs": ":xscript_shared", "//conditions:default": ":xscript_lib"}),
     standard = select({"//bazel:cxx23": "23", "//conditions:default": "20"}),
     shared = select({"//bazel:shared_libs": True, "//conditions:default": False}),
@@ -57,6 +65,14 @@ cc_test(
     name = "semantics",
     size = "small",
     srcs = ["Testing/Cxx/TestSemantics.cpp", "Testing/Cxx/TestSupport.h"],
+    deps = [":XScript"],
+)
+
+cc_test(
+    name = "typed",
+    size = "small",
+    srcs = ["Testing/Cxx/TestSupport.h", "Testing/Cxx/TestTyped.cpp"],
+    data = glob(["Examples/*.trade", "Testing/Reference/*.csv"]),
     deps = [":XScript"],
 )
 

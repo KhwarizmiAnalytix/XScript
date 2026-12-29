@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 XSigma
 
+#include "xscript/ir.h"
 #include "xscript/xscript.h"
 
 #include <fstream>
@@ -16,6 +17,7 @@ constexpr auto usage =
   requirements    Show possible payments and outstanding observations
   advance         Apply history through --through YYYY-MM-DD (inclusive)
   evaluate        Emit undiscounted payments for one scenario
+  inspect         Print the contract IR and its fingerprint
 )";
 void describe(const ts::contract& trade)
 {
@@ -63,7 +65,7 @@ int run(int argc, char** argv)
     }
     std::string_view command = argv[1];
     if (command != "check" && command != "requirements" && command != "advance" &&
-        command != "evaluate")
+        command != "evaluate" && command != "inspect")
     {
         throw ts::diagnostic(usage);
     }
@@ -136,7 +138,13 @@ int run(int argc, char** argv)
     }
     auto trade = ts::bind(script, terms);
     std::cout << std::setprecision(15);
-    if (command == "requirements")
+    if (command == "inspect")
+    {
+        auto representation = ts::ir::inspect(trade);
+        std::cout << ts::ir::dump(representation) << "fingerprint "
+                  << ts::ir::fingerprint(representation) << '\n';
+    }
+    else if (command == "requirements")
     {
         describe(trade);
     }

@@ -72,6 +72,11 @@ auto paid = ts::advance(first.remaining_, ts::parse_date("2028-01-07"), {});
 // paid.due_ contains one payment. paid.remaining_.empty() is true.
 ```
 
+`language 2` adds money, date and currency parameters, typed equity, FX and rate
+observables, mathematical functions and Boolean logic. `xscript/ir.h` exposes
+the bound contract to external pricing code. See [the language
+guide](docs/language.md) and [VanillaCall.trade](Examples/VanillaCall.trade).
+
 `advance` keeps the first value stored for a fixing. To reject a later,
 different value, call `advance_strict`. See [the semantics](docs/semantics.md).
 

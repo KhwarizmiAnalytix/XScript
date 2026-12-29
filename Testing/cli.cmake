@@ -31,6 +31,20 @@ check_cli(1 "duplicate fixing" evaluate ${note} X@2028-01-05=95 X@2028-01-05=94)
 check_cli(1 "missing fixing" evaluate ${note})
 check_cli(1 "invalid date" advance ${note} --through 2027-02-29)
 check_cli(0 "swap syntax only" check Examples/FiveYearOIS.trade bank=A client=B)
+set(call
+    Examples/VanillaCall.trade
+    seller=A
+    buyer=B
+    underlying=SX5E
+    "strike=EUR 100"
+    units=10
+    expiry=2028-01-05
+    settlement=2028-01-07
+)
+check_cli(0 "due #1 2028-01-07 A -> B EUR 200" evaluate ${call}
+          equity:EUR:SX5E@2028-01-05=120
+)
+check_cli(0 "slot 0 equity \"equity:EUR:SX5E\"" inspect ${call})
 check_cli(1 "Instruments adapter" evaluate Examples/FiveYearOIS.trade bank=A
           client=B
 )

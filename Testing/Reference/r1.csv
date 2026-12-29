@@ -1,0 +1,10 @@
+product,level,payments,eur
+VanillaCall,120,1,200
+VanillaCall,100,1,0
+VanillaCall,80,1,0
+VanillaPut,120,1,0
+VanillaPut,100,1,0
+VanillaPut,80,1,200
+Digital,120,1,1000
+Digital,100,1,1000
+Digital,99.5,0,0

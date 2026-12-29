@@ -99,6 +99,11 @@ struct state;
 }  // namespace detail
 struct advancement;
 class contract;
+namespace ir
+{
+struct contract_ir;
+contract_ir inspect(const contract&);
+}  // namespace ir
 class script
 {
 public:
@@ -128,6 +133,7 @@ private:
     friend std::vector<requirement>      requirements(const contract&);
     friend advancement                   advance(const contract&, day, const fixings&);
     friend std::vector<fixing_conflict>  find_conflicts(const contract&, day, const fixings&);
+    friend ir::contract_ir               ir::inspect(const contract&);
 };
 
 struct advancement
