@@ -3,21 +3,40 @@
 Status against the
 [technical analysis](XScript_Consolidated_Technical_Analysis.md). Baseline:
 `8e5c19c3f64347a5dc7ecb389f2a83096707afb8`. Milestone 0 is commit `140a9c2` and
-Milestone 1 is `c791ae2` and Milestone 2 is `6eda3b2`. Milestones 3 to 9 are in
-the working tree. CI has run none of them.
+Milestone 1 is `c791ae2`, Milestone 2 is `6eda3b2` and Milestones 3 to 9 are
+`1b70785`. All checks so far were local, on one Apple silicon Mac. CI has run
+none of these commits.
 
 | Milestone | Status | Present today | Missing |
 |---|---|---|---|
-| 0 Baseline and semantics | Done locally, CI not run | [Invariants](semantics.md), conflict detection, [regressions](../Testing/Cxx/TestSemantics.cpp), [benchmark](../Testing/Benchmark/BenchXScript.cpp) | A CI run of the corrected workflow |
-| 1 Typed expressions and manifest | Done locally, CI not run | `language 2` types and functions, [contract IR](../include/xscript/ir.h), observable slots, provider interface, dump and fingerprint, [R1 fixtures](../Testing/Reference/r1.csv) | A CI run |
-| 2 Schedules, events, state | Done locally, CI not run | Schedules, events, state, termination, occurrence-aware IDs, [event table in the IR](../include/xscript/ir.h), [DateTime adapter](../include/xscript/datetime.h), [R2, R3, R4 and R6 tests](../Testing/Cxx/TestEvents.cpp) | A CI run |
-| 3 Executable IR and CPU execution | Done locally, CI not run | [Executable IR](../include/xscript/executable.h), [numerical ABI](../include/xscript/kernel.h), block interpreter, [C++ compiler](../include/xscript/compiler.h), [differential tests](../Testing/Cxx/TestExecutable.cpp), [R5 example](../Examples/QuantoBarrier.trade), [benchmark](../Testing/Benchmark/BenchKernels.cpp) | A CI run |
-| 4 Pricing registry, analytical and Monte Carlo | Done locally, CI not run | [Interfaces and planner](../include/xscript/pricing.h), [reference model](../include/xscript/black_scholes.h), [tests](../Testing/Cxx/TestPricing.cpp), [guide](pricing.md) | A CI run |
-| 5 PDE and lattice | Done locally, CI not run | [Grid and tree solver](../src/pde.cpp), [R1 and state-grid tests](../Testing/Cxx/TestBackward.cpp), [lattice tests](../Testing/Cxx/TestJoint.cpp) | A CI run |
+| 0 Baseline and semantics | Committed, CI not run | [Invariants](semantics.md), conflict detection, [regressions](../Testing/Cxx/TestSemantics.cpp), [benchmark](../Testing/Benchmark/BenchXScript.cpp) | A CI run of the corrected workflow |
+| 1 Typed expressions and manifest | Committed, CI not run | `language 2` types and functions, [contract IR](../include/xscript/ir.h), observable slots, provider interface, dump and fingerprint, [R1 fixtures](../Testing/Reference/r1.csv) | A CI run |
+| 2 Schedules, events, state | Committed, CI not run | Schedules, events, state, termination, occurrence-aware IDs, [event table in the IR](../include/xscript/ir.h), [DateTime adapter](../include/xscript/datetime.h), [R2, R3, R4 and R6 tests](../Testing/Cxx/TestEvents.cpp) | A CI run |
+| 3 Executable IR and CPU execution | Committed, CI not run | [Executable IR](../include/xscript/executable.h), [numerical ABI](../include/xscript/kernel.h), block interpreter, [C++ compiler](../include/xscript/compiler.h), [differential tests](../Testing/Cxx/TestExecutable.cpp), [R5 example](../Examples/QuantoBarrier.trade), [benchmark](../Testing/Benchmark/BenchKernels.cpp) | A CI run |
+| 4 Pricing registry, analytical and Monte Carlo | Committed, CI not run | [Interfaces and planner](../include/xscript/pricing.h), [reference model](../include/xscript/black_scholes.h), [tests](../Testing/Cxx/TestPricing.cpp), [guide](pricing.md) | A CI run |
+| 5 PDE and lattice | Committed, CI not run | [Grid and tree solver](../src/pde.cpp), [R1 and state-grid tests](../Testing/Cxx/TestBackward.cpp), [lattice tests](../Testing/Cxx/TestJoint.cpp) | A CI run |
 | 6 CUDA | **Not met** | Generated source, [host emulation](../Testing/Cuda) | `nvcc` build, GPU runs, runtime adapter |
-| 7 Exercise | Done locally, CI not run | `exercise(party)`, grid, tree and [regression](../src/simulation.cpp) providers, R7 against a tree | Upper bounds, more underlyings and states |
-| 8 Specialized and hybrid pricing | Done locally, with limits below | Linear decomposition, approximation policy, control-variate hybrid, [joint model](../include/xscript/joint.h), [extension example](../Examples/Extension/SpecializedProvider.cpp) | Composable plan nodes, a calibrated rate model |
+| 7 Exercise | Committed, CI not run | `exercise(party)`, grid, tree and [regression](../src/simulation.cpp) providers, R7 against a tree | Upper bounds, more underlyings and states |
+| 8 Specialized and hybrid pricing | Committed, with limits below | Linear decomposition, approximation policy, control-variate hybrid, [joint model](../include/xscript/joint.h), [extension example](../Examples/Extension/SpecializedProvider.cpp) | Composable plan nodes, a calibrated rate model |
 | 9 Integration, risk, release | Partial | [Trade records](persistence.md), [risk and adjoint](pricing.md), Market adapter, XBind Python module, [XBench suite](../Testing/XBench), version 0.2.0 and [changelog](../CHANGELOG.md), CI jobs | XGraph, GPU, a tagged release, a CI run |
+
+## Remaining plan
+
+In order. Each step is done when its evidence is in the repository.
+
+| # | Work | Closes | Done when | Needs |
+|---|---|---|---|---|
+| 1 | Push and make CI pass on Linux and macOS, with the compiler and sanitizer job | All | A green run | Permission to push |
+| 2 | Commit the technical analysis, which this page links to | All | The link resolves in a clone | Its owner's decision |
+| 3 | CUDA runtime adapter, then R0 to R6 on a device against the CPU, and reuse across batches and bumps | 6 | Differential tests and timings from real hardware | An NVIDIA GPU and `nvcc` |
+| 4 | Independent references for R2 to R6 under the joint model | 8 | A second implementation agrees within its error | Nothing |
+| 5 | Composable pricing-plan steps with one justified hybrid | 8 | A plan reports each component and rejects wrong assumptions | Nothing |
+| 6 | Calibrated rate model behind the pricing interfaces | 8 | CMS values consistent with discounting | A choice of model and market data |
+| 7 | Dual upper bound for exercise; regression with contract state and more underlyings | 7 | Bounds bracket the R7 references | Nothing |
+| 8 | Adjoint sensitivities for several factors | 9 | Agreement with bumps on smooth payoffs | Step 4 |
+| 9 | CI for the DateTime and Market adapters, Python module and XBench suite; Bazel package with `XScript::Pricing` | 9 | Jobs in the workflow | Step 1, sibling repositories in CI |
+| 10 | XGraph adapter | 9 | An installed consumer | XGraph |
+| 11 | Tagged 0.2.0 release | 9 | A tag with tested installation | Steps 1, 2 and 9 |
 
 ## Milestones 5 to 9 limitations
 
