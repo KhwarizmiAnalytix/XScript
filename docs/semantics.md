@@ -93,6 +93,12 @@ evaluator must reproduce these results, with the interpreter in
 - `requirements` lists possible payments, including those behind conditions
   that are not yet decided.
 
+## Exercise
+
+- A decision is data: 1 or 0 for the party and date. Any other value is an error.
+- `advance` and `evaluate` never decide. A missing decision is missing data.
+- A pricing provider decides using only what is known at that date.
+
 ## Identity
 
 - A `pay` clause is numbered by its position in the source, starting at 1. Dead

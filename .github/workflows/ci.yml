@@ -16,6 +16,12 @@ jobs:
       - run: build/prefix/bin/xscript check Examples/TwoDateNote.trade
       - run: cmake -S Testing/Consumer -B build/consumer -DCMAKE_PREFIX_PATH="$PWD/build/prefix"
       - run: cmake --build build/consumer && ctest --test-dir build/consumer --output-on-failure
+  compiler-and-sanitizers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 Scripts/setup.py config.build.test --build-dir=build-native -DXSCRIPT_WITH_COMPILER=ON
+      - run: python3 Scripts/setup.py config.build.test.sanitizer --build-dir=build-san --compiler=clang --shared=OFF --build-type=Debug -DXSCRIPT_WITH_COMPILER=ON
   bazel:
     runs-on: ubuntu-latest
     steps:

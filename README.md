@@ -81,6 +81,10 @@ guide](docs/language.md), [VanillaCall.trade](Examples/VanillaCall.trade) and
 calendar schedules are bound from C++ with `datetime_reference_data`
 (`-DXSCRIPT_WITH_DATETIME=ON`) or your own `reference_data`.
 
+To evaluate many paths, or to compile a contract to native code, see
+[evaluating many paths](docs/execution.md). For present values, see
+[pricing](docs/pricing.md).
+
 `advance` keeps the first value stored for a fixing. To reject a later,
 different value, call `advance_strict`. See [the semantics](docs/semantics.md).
 
@@ -111,6 +115,12 @@ The CLI checks swap syntax and bindings. The C++ adapter validates the native
 convention and leg currencies. Use Instruments for schedule resolution and PV.
 [The integration test](Testing/Cxx/TestInstruments.cpp) compares a scripted swap
 with a direct construction using weekend-only calendars and a flat 2% test curve.
+
+## More
+
+- [Pricing](docs/pricing.md) and [execution](docs/execution.md)
+- [Trade records, Market fixings and Python](docs/persistence.md)
+- [What is and is not done](docs/implementation-status.md)
 
 ## Development
 

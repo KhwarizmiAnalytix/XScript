@@ -198,6 +198,23 @@ XScript holds no calendars. Pass a `reference_data` to `bind`, such as
 (`-DXSCRIPT_WITH_DATETIME=ON`, target `XScript::DateTime`). Only `dates(...)`
 schedules work without one. The command line tool has no calendars.
 
+## Language 2: exercise rights
+
+```text
+on dates(2028-04-05, 2028-07-05) {
+    if exercise(holder) then
+        pay issuer -> holder on event_date amount notional
+        terminate
+    end
+}
+```
+
+`exercise(party)` is a Boolean that is true if `party` uses its right at that
+event. It is only allowed inside `on`. It is an observation of kind `exercise`,
+keyed `exercise:<party>`, so a past decision is stored like a fixing, as 0 or 1.
+The script says who may decide and when, never how to decide optimally: that
+belongs to a pricing provider.
+
 ## Inspecting a contract
 
 [`xscript/ir.h`](../include/xscript/ir.h) gives a read-only view of what the

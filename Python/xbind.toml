@@ -1,0 +1,14 @@
+[library]
+target = "xscript_python"
+include = ["include"]
+headers = ["include/xscript_python.h"]
+
+[bindings]
+languages = ["python"]
+
+[expose]
+functions = [
+    "xscript_python::book",
+    "xscript_python::advance",
+    "xscript_python::price_black_scholes",
+]

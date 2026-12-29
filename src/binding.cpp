@@ -250,6 +250,17 @@ std::shared_ptr<detail::state> bound_state(const std::shared_ptr<const program>&
             observables->emplace(name, describe(code, inputs, declared, inputs.at(name)));
         }
     }
+    // A party that holds a right is observed for its decisions.
+    for (const auto& [name, declared] : code.parameters_)
+    {
+        if (declared.type_ == kind::PARTY)
+        {
+            ir::observable right;
+            right.kind_ = ir::observable_kind::exercise;
+            right.id_   = inputs.at(name);
+            observables->emplace(name, std::move(right));
+        }
+    }
     data->observables_ = std::move(observables);
     if (code.language_ == 1)
     {

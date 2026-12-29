@@ -218,6 +218,11 @@ private:
             {
                 throw diagnostic(node.location_ + "non-positive FX fixing for " + key.index_);
             }
+            if (node.type_ == value_type::boolean && it->second != 0 && it->second != 1)
+            {
+                throw diagnostic(
+                    node.location_ + "exercise decision must be 0 or 1 for " + key.index_);
+            }
             return it->second;
         }
         case op::logical_and:

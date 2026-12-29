@@ -16,4 +16,20 @@ if("DateTime" IN_LIST XScript_FIND_COMPONENTS
   include("${CMAKE_CURRENT_LIST_DIR}/XScriptDateTimeTargets.cmake")
   set(XScript_DateTime_FOUND TRUE)
 endif()
+if("Compiler" IN_LIST XScript_FIND_COMPONENTS
+   AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/XScriptCompilerTargets.cmake"
+)
+  include(CMakeFindDependencyMacro)
+  find_dependency(Threads)
+  include("${CMAKE_CURRENT_LIST_DIR}/XScriptCompilerTargets.cmake")
+  set(XScript_Compiler_FOUND TRUE)
+endif()
+if("Market" IN_LIST XScript_FIND_COMPONENTS
+   AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/XScriptMarketTargets.cmake"
+)
+  include(CMakeFindDependencyMacro)
+  find_dependency(Market CONFIG)
+  include("${CMAKE_CURRENT_LIST_DIR}/XScriptMarketTargets.cmake")
+  set(XScript_Market_FOUND TRUE)
+endif()
 check_required_components(XScript)

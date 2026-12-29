@@ -27,14 +27,7 @@ produces a smaller set of obligations. XScript defines its own syntax.
 | [asavine/Scripting](https://github.com/asavine/Scripting) | Separate parsing and evaluation in C++ |
 | [Derivatives-Algorithms-Lib](https://github.com/wegamekinglc/Derivatives-Algorithms-Lib) | Compare future compiled evaluation against an interpreter |
 
-## Further work
+## Since version 0.1
 
-1. Add bounded schedule expansion through DateTime. Require identical results
-   to explicit payment bundles for stubs and adjusted dates.
-2. Expose a stable API to Python with XBind. Compare each binding with the
-   reference scenarios using XBench.
-3. Profile repeated scenarios before choosing a compiled evaluator. Preserve
-   conditional data requirements, payment identity and error handling.
-
-General exotic pricing, discretionary exercise, order routing, persistence and
-settlement are outside this release.
+This document describes the first release. What has been added since, and what is
+still missing, is in the [implementation status](implementation-status.md).

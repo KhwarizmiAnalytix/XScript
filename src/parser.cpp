@@ -735,6 +735,24 @@ private:
             "min", "max", "abs", "clamp", "exp", "log", "sqrt", "pow", "convert", "inverse"};
         return result_.language_ > 1 && std::ranges::find(functions, word) != std::end(functions);
     }
+    // A right of a party to act on the event date. The choice is an observation:
+    // history records it, and a pricing method supplies it for future dates.
+    node_id decision(const std::string& location, ir::source_span span)
+    {
+        if (!in_event_)
+        {
+            lex_.fail("exercise needs an event");
+        }
+        lex_.next();
+        expect("(");
+        const auto party = parameter_name(kind::PARTY);
+        expect(")");
+        expression node{op::observe, value_type::boolean, location, {}, party};
+        node.fixing_    = event_date_.value_or(day::min());
+        node.available_ = node.fixing_;
+        node.span_      = close(span);
+        return add(std::move(node));
+    }
     node_id observe(const std::string& location, ir::source_span span)
     {
         expect("(");
@@ -868,6 +886,10 @@ private:
             auto minus = constant(value_type::number, loc, {}, -1, span);
             auto value = expr(4, depth + 1);
             return apply(op::multiply, "*", std::array{minus, value}, loc, span);
+        }
+        if (lex_.word() == "exercise")
+        {
+            return decision(lex_.location(), open());
         }
         if (accept("observe"))
         {
@@ -1453,10 +1475,6 @@ private:
                 {
                     lex_.fail("terminate must be the last statement of its block");
                 }
-            }
-            else if (lex_.word() == "exercise")
-            {
-                lex_.fail("discretionary exercise is not supported");
             }
             else if (auto found = state_names_.find(std::string(lex_.word()));
                 found != state_names_.end())

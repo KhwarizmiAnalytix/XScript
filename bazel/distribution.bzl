@@ -76,7 +76,7 @@ def _distribution_impl(ctx):
     files["lib/cmake/XScript/XScriptConfig.cmake"] = config
     version = ctx.actions.declare_file(ctx.label.name + "/XScriptConfigVersion.cmake")
     ctx.actions.write(version, "\n".join([
-        'set(PACKAGE_VERSION "0.1.0")',
+        'set(PACKAGE_VERSION "0.2.0")',
         'if(PACKAGE_FIND_VERSION VERSION_GREATER PACKAGE_VERSION)',
         '  set(PACKAGE_VERSION_COMPATIBLE FALSE)',
         'elseif(PACKAGE_FIND_VERSION_MAJOR EQUAL 0 AND PACKAGE_FIND_VERSION_MINOR EQUAL 1)',

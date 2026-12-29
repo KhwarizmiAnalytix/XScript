@@ -41,7 +41,8 @@ constexpr std::string_view operation_names[] = {"constant",
     "select",
     "state"};
 constexpr std::string_view type_names[]      = {"number", "money", "fx_rate", "boolean"};
-constexpr std::string_view kind_names[]      = {"index", "equity", "fx", "rate", "cms", "external"};
+constexpr std::string_view kind_names[]      = {
+    "index", "equity", "fx", "rate", "cms", "external", "exercise"};
 
 std::string number(double value)
 {
@@ -94,6 +95,8 @@ std::string observable::key() const
         return "cms:" + currency_ + ":" + tenor_ + ":" + id_;
     case observable_kind::external:
         return "external:" + category_ + ":" + id_;
+    case observable_kind::exercise:
+        return "exercise:" + id_;
     }
     return id_;
 }
@@ -271,6 +274,10 @@ void validate(const contract_ir& representation)
             if (observed.kind_ == observable_kind::equity)
             {
                 expected = {value_type::money, {observed.currency_, {}}};
+            }
+            else if (observed.kind_ == observable_kind::exercise)
+            {
+                expected = {value_type::boolean};
             }
             else if (observed.kind_ == observable_kind::fx)
             {

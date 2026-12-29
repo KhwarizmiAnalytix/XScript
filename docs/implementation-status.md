@@ -3,21 +3,86 @@
 Status against the
 [technical analysis](XScript_Consolidated_Technical_Analysis.md). Baseline:
 `8e5c19c3f64347a5dc7ecb389f2a83096707afb8`. Milestone 0 is commit `140a9c2` and
-Milestone 1 is `c791ae2`. Milestone 2 is the commit that adds this line. CI has
-run none of them.
+Milestone 1 is `c791ae2` and Milestone 2 is `6eda3b2`. Milestones 3 to 9 are in
+the working tree. CI has run none of them.
 
 | Milestone | Status | Present today | Missing |
 |---|---|---|---|
 | 0 Baseline and semantics | Done locally, CI not run | [Invariants](semantics.md), conflict detection, [regressions](../Testing/Cxx/TestSemantics.cpp), [benchmark](../Testing/Benchmark/BenchXScript.cpp) | A CI run of the corrected workflow |
 | 1 Typed expressions and manifest | Done locally, CI not run | `language 2` types and functions, [contract IR](../include/xscript/ir.h), observable slots, provider interface, dump and fingerprint, [R1 fixtures](../Testing/Reference/r1.csv) | A CI run |
 | 2 Schedules, events, state | Done locally, CI not run | Schedules, events, state, termination, occurrence-aware IDs, [event table in the IR](../include/xscript/ir.h), [DateTime adapter](../include/xscript/datetime.h), [R2, R3, R4 and R6 tests](../Testing/Cxx/TestEvents.cpp) | A CI run |
-| 3 Executable IR and CPU | Missing | Reference interpreter, baseline benchmark | IR, verifier, code generation, batch evaluation, strict mode, cache |
-| 4 Pricing registry, analytic, MC | Missing | | All |
-| 5 PDE and lattice | Missing | | All |
-| 6 CUDA | Missing | | All |
-| 7 Exercise | Missing | | All |
-| 8 Specialized and hybrid pricing | Missing | | All |
-| 9 Integration, risk, release | Partial | CMake and Bazel packages, installed consumer, optional Instruments swap adapter | Persistence, Market and XGraph adapters, XBind, XBench, AAD, CI matrix |
+| 3 Executable IR and CPU execution | Done locally, CI not run | [Executable IR](../include/xscript/executable.h), [numerical ABI](../include/xscript/kernel.h), block interpreter, [C++ compiler](../include/xscript/compiler.h), [differential tests](../Testing/Cxx/TestExecutable.cpp), [R5 example](../Examples/QuantoBarrier.trade), [benchmark](../Testing/Benchmark/BenchKernels.cpp) | A CI run |
+| 4 Pricing registry, analytical and Monte Carlo | Done locally, CI not run | [Interfaces and planner](../include/xscript/pricing.h), [reference model](../include/xscript/black_scholes.h), [tests](../Testing/Cxx/TestPricing.cpp), [guide](pricing.md) | A CI run |
+| 5 PDE and lattice | Done locally, CI not run | [Grid and tree solver](../src/pde.cpp), [R1 and state-grid tests](../Testing/Cxx/TestBackward.cpp), [lattice tests](../Testing/Cxx/TestJoint.cpp) | A CI run |
+| 6 CUDA | **Not met** | Generated source, [host emulation](../Testing/Cuda) | `nvcc` build, GPU runs, runtime adapter |
+| 7 Exercise | Done locally, CI not run | `exercise(party)`, grid, tree and [regression](../src/simulation.cpp) providers, R7 against a tree | Upper bounds, more underlyings and states |
+| 8 Specialized and hybrid pricing | Done locally, with limits below | Linear decomposition, approximation policy, control-variate hybrid, [joint model](../include/xscript/joint.h), [extension example](../Examples/Extension/SpecializedProvider.cpp) | Composable plan nodes, a calibrated rate model |
+| 9 Integration, risk, release | Partial | [Trade records](persistence.md), [risk and adjoint](pricing.md), Market adapter, XBind Python module, [XBench suite](../Testing/XBench), version 0.2.0 and [changelog](../CHANGELOG.md), CI jobs | XGraph, GPU, a tagged release, a CI run |
+
+## Milestones 5 to 9 limitations
+
+- No GPU result of any kind exists. See [ADR 0007](adr/0007-cuda-source.md).
+- There is no XGraph adapter. XGraph is not available.
+- The joint model is a flat reference model. It reports one currency, and its
+  rates do not feed discounting. See [ADR 0009](adr/0009-joint-model-lattice-adjoint.md).
+- The grid, tree and regression handle one underlying. Under the joint model
+  R2 to R6 have Monte Carlo values with no independent reference.
+- Adjoint sensitivities cover one underlying under Black-Scholes and continuous
+  payoffs, so none of R2 to R6.
+- Regression gives a lower bound for the holder and no dual bound.
+- Bump sensitivities are for the Black-Scholes reference model and
+  deterministic methods.
+- Records have no publication vintage, settlement status or integrity check.
+- CI does not build the DateTime or Market adapters or the Python module.
+- The Bazel distribution does not include `XScript::Pricing`.
+- Lint over all files cannot find DateTime headers, so it fails on
+  `TestDateTime.cpp` and `market.h`. `verify.sh` builds both.
+
+## Latest interpreter benchmark
+
+Median of seven interleaved runs of `bench_xscript`, ns per call, same machine:
+
+| Operation | Milestone 2 | Now |
+|---|---|---|
+| parse | 3,194 | 3,187 |
+| bind | 788 | 810 |
+| advance | 431 | 387 |
+| evaluate | 421 | 400 |
+
+The machine was under other load, so compare these two columns only.
+
+## Milestone 4 limitations
+
+- R2 to R6 need the joint model added after this milestone.
+- The only analytical distribution is lognormal. Bachelier is not implemented.
+- No quasi-Monte Carlo or currency conversion.
+- Monte Carlo is single threaded.
+
+## Milestone 3 limitations
+
+- Kernels are scalar. There is no SIMD, threading or expression-template backend.
+- Native compilation is POSIX and CMake only. Bazel builds the block interpreter.
+- The benchmark is not integrated with XBench, and no materializing baseline was
+  built to compare memory against.
+- R5 is checked as discretely monitored cash flows. No model prices it.
+- Kernel diagnostics have no file name, and their column can differ from the
+  reference evaluator's.
+
+## Milestone 3 benchmark
+
+Apple M4 Pro, Homebrew Clang 23.1.7, `-O3` library, `-O2` kernels, one thread,
+`bench_kernels`, median of five runs. The reference column is `evaluate` on the
+same scenarios; it includes building each contract state.
+
+| Contract | Nodes | Compile (ms) | Reference (ns/path) | Interpreter | Native |
+|---|---|---|---|---|---|
+| TwoDateNote | 17 | 298 | 377 | 49 | 53 |
+| WorstOfNote | 104 | 329 | 1,899 | 248 | 145 |
+| Hybrid, one year daily | 2,991 | 709 | 88,382 | 11,606 | 1,630 |
+| Hybrid, five years daily | 15,056 | 2,413 | 403,140 | 84,593 | 5,679 |
+
+Input buffers are 9 bytes per observation and path. Scratch is 16 bytes per node
+and thread. Model path generation is not included.
 
 ## Milestone 2 limitations
 

@@ -10,7 +10,7 @@
 namespace xscript::ir
 {
 /// Raised when a field, operation or rule of the representation changes.
-inline constexpr int kSchemaVersion = 2;
+inline constexpr int kSchemaVersion = 3;
 
 enum class value_type : std::uint8_t
 {
@@ -59,7 +59,8 @@ enum class observable_kind : std::uint8_t
     fx,
     rate,
     cms,
-    external
+    external,
+    exercise  ///< a party's decision on a date: 1 to exercise, 0 not to
 };
 
 /// Empty for a number. Money has a currency. An FX rate is units of

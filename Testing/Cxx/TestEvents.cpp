@@ -416,7 +416,7 @@ void language_rules()
     bad(head + "pay a -> b on d amount EUR 1 * n", "only readable inside");
     bad("pay a -> b on event_date amount EUR 1", "inside an event");
     bad(head + "on s { terminate " + pay + "}", "last statement");
-    bad(head + "on s { exercise }", "discretionary exercise");
+    bad("if exercise(a) then " + pay + "end", "exercise needs an event");
     bad(head + "on s { n = true " + pay + "}", "type of state");
     bad(head + "on s { m = 1 }", "expected a statement");
     bad(head + "on s { pay a -> b on 2028-01-01 amount EUR 1 }", "precedes its event");

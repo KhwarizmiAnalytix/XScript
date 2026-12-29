@@ -1,0 +1,26 @@
+# R5: quanto down-and-out call on a USD share, paid in EUR. The quanto fixes the
+# conversion at one for one, so the level is a plain ratio. The barrier is
+# monitored on the scheduled dates only, not continuously.
+language 2
+trade QuantoBarrier(seller: Party, buyer: Party, underlying: Equity<USD>,
+                    notional: Money<EUR>, strike: Rate, barrier: Rate,
+                    start: Date, expiry: Date, calendar: Calendar) {
+    let initial = observe(underlying, start)
+
+    state knocked_out: Boolean = false
+    schedule daily = business_days(start, expiry, calendar)
+
+    on daily {
+        if observe(underlying) / initial <= barrier then
+            knocked_out = true
+        end
+    }
+
+    on expiry {
+        let level = observe(underlying) / initial
+        if not knocked_out then
+            pay seller -> buyer on lag(event_date, 2, calendar)
+                amount notional * max(level - strike, 0)
+        end
+    }
+}
