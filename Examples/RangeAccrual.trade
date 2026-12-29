@@ -1,0 +1,30 @@
+# R4: CMS spread range accrual. A day counts when the spread, fixed two business
+# days earlier, is inside the range. Rates are decimals.
+language 2
+trade RangeAccrual(issuer: Party, holder: Party, long: CmsRate<EUR, 10Y>,
+                   short: CmsRate<EUR, 2Y>, notional: Money<EUR>, coupon: Rate,
+                   lower: Rate, upper: Rate, start: Date, maturity: Date, calendar: Calendar) {
+    state inside: Integer = 0
+    state days: Integer = 0
+    schedule daily = business_days(start, maturity, calendar)
+    schedule quarterly = periodic(start, maturity, 3M, calendar)
+
+    on daily {
+        if event_date > start then
+            let spread = observe(long, lag(event_date, -2, calendar))
+                         - observe(short, lag(event_date, -2, calendar))
+            days = days + 1
+            if spread >= lower and spread <= upper then
+                inside = inside + 1
+            end
+        end
+    }
+
+    # Declared after `daily`, so the period end date counts in its own period.
+    on quarterly {
+        pay issuer -> holder on lag(event_date, 2, calendar)
+            amount notional * coupon * 0.25 * inside / days
+        inside = 0
+        days = 0
+    }
+}

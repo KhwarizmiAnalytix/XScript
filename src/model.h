@@ -25,6 +25,7 @@ enum class kind : std::uint8_t
     CURRENCY,
     MONEY,
     FX_VALUE,
+    CALENDAR,
     EQUITY,
     FX_PAIR,
     RATE_INDEX,
@@ -75,6 +76,25 @@ struct obligation
     std::vector<guard> guards_;
     std::string        date_ref_{};
     std::string        location_{};
+    // occurrence_ is 0 outside event blocks.
+    std::uint32_t instruction_ = 0;
+    std::uint32_t occurrence_  = 0;
+};
+struct state_variable
+{
+    std::string name_;
+    value_type  type_;
+    ir::unit    unit_{};
+};
+// One expansion of an `on` block.
+struct event
+{
+    day                      date_;
+    std::uint32_t            occurrence_;
+    std::string              label_;
+    std::vector<node_id>     before_;  // one per state variable
+    std::vector<node_id>     after_;
+    std::vector<std::size_t> payments_;  // payment ids
 };
 struct program
 {
@@ -85,6 +105,12 @@ struct program
     std::vector<expression>          nodes_;
     std::vector<obligation>          payments_;
     std::vector<date_refs>           date_refs_;
+    std::vector<state_variable>      states_;  // the first one is `alive`
+    std::vector<event>               events_;
+    // Set when bind must expand the source again with the booking's dates.
+    bool        dynamic_ = false;
+    std::string source_;
+    std::string file_;
 };
 struct state
 {
@@ -96,6 +122,14 @@ struct state
     fixings                                                      known_;
     day                                                          through_ = day::min();
 };
+
+// What bind knows and parse does not.
+struct booking
+{
+    const terms&          inputs_;
+    const reference_data* calendars_;
+};
+program parse_program(std::string_view source, const std::string& file, const booking* bound);
 
 struct typed
 {

@@ -45,6 +45,21 @@ check_cli(0 "due #1 2028-01-07 A -> B EUR 200" evaluate ${call}
           equity:EUR:SX5E@2028-01-05=120
 )
 check_cli(0 "slot 0 equity \"equity:EUR:SX5E\"" inspect ${call})
+check_cli(
+  0
+  "due #100003 2028-03-31 A -> B USD 5750"
+  evaluate
+  Examples/FxTarf.trade
+  bank=A
+  client=B
+  fx=WMR
+  strike=1.25
+  "notional=EUR 100000"
+  "target=USD 12000"
+  fx:EUR/USD:WMR@2028-01-31=1.3125
+  fx:EUR/USD:WMR@2028-02-29=1.1875
+  fx:EUR/USD:WMR@2028-03-31=1.375
+)
 check_cli(1 "Instruments adapter" evaluate Examples/FiveYearOIS.trade bank=A
           client=B
 )

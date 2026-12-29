@@ -129,6 +129,12 @@ void check_value(const std::string& name,
     case kind::DATE:
         parse_date(text);
         break;
+    case kind::CALENDAR:
+        if (!valid_id(text))
+        {
+            invalid("a calendar name");
+        }
+        break;
     case kind::TENOR:
         if (!valid_tenor(text))
         {
@@ -185,6 +191,10 @@ std::shared_ptr<const program> instantiate(const program& source, const terms& i
                        : std::max(node.available_, result->nodes_[node.args_[i]].available_);
         }
     }
+    for (auto& variable : result->states_)
+    {
+        unit(variable.unit_.currency_);
+    }
     for (auto& item : result->payments_)
     {
         if (!item.date_ref_.empty())
@@ -205,15 +215,12 @@ std::shared_ptr<const program> instantiate(const program& source, const terms& i
     }
     return result;
 }
-}  // namespace
 
-contract bind(const script& source, const terms& inputs)
+std::shared_ptr<detail::state> bound_state(const std::shared_ptr<const program>& source,
+    const terms&                                                                 inputs,
+    const reference_data*                                                        calendars)
 {
-    if (source.is_swap())
-    {
-        throw diagnostic("standalone swaps require the Instruments adapter (make_swap)");
-    }
-    const auto& code = *source.code_;
+    const auto& code = *source;
     auto        data = std::make_shared<detail::state>();
     for (const auto& [name, declared] : code.parameters_)
     {
@@ -244,8 +251,20 @@ contract bind(const script& source, const terms& inputs)
         }
     }
     data->observables_ = std::move(observables);
-    data->code_        = code.language_ > 1 ? instantiate(code, inputs) : source.code_;
-    data->active_      = data->code_->payments_;
+    if (code.language_ == 1)
+    {
+        data->code_ = source;
+    }
+    else if (code.dynamic_)
+    {
+        const booking bound{inputs, calendars};
+        data->code_ = instantiate(parse_program(code.source_, code.file_, &bound), inputs);
+    }
+    else
+    {
+        data->code_ = instantiate(code, inputs);
+    }
+    data->active_ = data->code_->payments_;
     for (auto& item : data->active_)
     {
         auto& p     = item.payment_;
@@ -256,7 +275,28 @@ contract bind(const script& source, const terms& inputs)
             throw diagnostic("payer and receiver must differ");
         }
     }
+    return data;
+}
+}  // namespace
+
+contract bind(const script& source, const terms& inputs)
+{
+    if (source.is_swap())
+    {
+        throw diagnostic("standalone swaps require the Instruments adapter (make_swap)");
+    }
     // Eliminate conditions fully determined by the booking terms.
-    return xscript::advance(contract(data), day::min(), {}).remaining_;
+    return xscript::advance(contract(bound_state(source.code_, inputs, nullptr)), day::min(), {})
+        .remaining_;
+}
+
+contract bind(const script& source, const terms& inputs, const reference_data& calendars)
+{
+    if (source.is_swap())
+    {
+        throw diagnostic("standalone swaps require the Instruments adapter (make_swap)");
+    }
+    return xscript::advance(contract(bound_state(source.code_, inputs, &calendars)), day::min(), {})
+        .remaining_;
 }
 }  // namespace xscript

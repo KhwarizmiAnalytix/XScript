@@ -89,8 +89,7 @@ It has no intraday ordering or automatic holiday adjustment.
 
 `language 2` adds the following. Version 1 files are unchanged, and the new
 words stay ordinary names there. [HybridCoupon](../Examples/HybridCoupon.trade)
-uses most of them. Schedules and state are not part of it yet, and the standalone
-swap constructor is not accepted.
+uses most of them. The standalone swap constructor is not accepted.
 
 ### Parameters
 
@@ -145,6 +144,59 @@ quote a money parameter, as in `"strike=EUR 100"`.
 
 With a `Date` parameter, the publication and payment order can only be checked
 once dates are known, so `bind` reports those errors.
+
+## Language 2: schedules, state and events
+
+[WorstOfNote](../Examples/WorstOfNote.trade), [FxTarf](../Examples/FxTarf.trade),
+[RangeAccrual](../Examples/RangeAccrual.trade) and
+[HybridAutocallable](../Examples/HybridAutocallable.trade) show complete
+products.
+
+```text
+state memory: Integer = 0
+schedule quarterly = periodic(start, maturity, 3M, observation)
+
+on quarterly {
+    let level = observe(index) / initial
+    memory = memory + 1
+    if level >= 0.8 then
+        pay issuer -> holder on lag(event_date, 2, settlement) amount coupon * memory
+        memory = 0
+    end
+}
+```
+
+A trade lists `let`, `state` and `schedule` declarations, then optional payments
+that need no state, then `on` blocks.
+
+### State and statements
+
+A state is `Number`, `Integer`, `Boolean` or `Money<ccy>` and has an initial
+value. It can only be read inside an `on` block. A block holds `let` bindings,
+assignments, payments, `if ... then ... [else ...] end`, `empty` and
+`terminate`. `terminate` is the last statement of its block. A `Calendar`
+parameter, or a calendar name, names the calendar.
+
+### Schedules and dates
+
+| Form | Dates |
+|---|---|
+| `dates(d1, d2, ...)` | the listed dates, increasing |
+| `business_days(start, end, calendar)` | every business day, both ends included |
+| `periodic(start, end, tenor, calendar)` | adjusted period ends after `start` |
+
+`on` takes a schedule or a single date. `event_date` is the date of the current
+event, and `observe(x)` in a block fixes on it. `lag(date, n, calendar)` moves a
+date by `n` business days. Dates can be compared, which `bind` settles.
+`if c then a else b` chooses a value.
+
+### Calendars
+
+XScript holds no calendars. Pass a `reference_data` to `bind`, such as
+`datetime_reference_data` from
+[`xscript/datetime.h`](../include/xscript/datetime.h)
+(`-DXSCRIPT_WITH_DATETIME=ON`, target `XScript::DateTime`). Only `dates(...)`
+schedules work without one. The command line tool has no calendars.
 
 ## Inspecting a contract
 

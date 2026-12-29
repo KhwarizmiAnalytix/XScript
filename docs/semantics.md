@@ -43,7 +43,8 @@ evaluator must reproduce these results, with the interpreter in
 - A cutoff never moves backwards. It can stay the same, to supply a late value.
 - A payment is emitted once, when the cutoff reaches its date and its amount
   and conditions are resolved. A late value does not change its date.
-- Emitted payments are ordered by date, then by ID. Emission says nothing about
+- Emitted payments are ordered by date. On one date they keep the order in which
+  the contract lists them, which for events is execution order. Emission says nothing about
   settlement.
 
 ## Observations
@@ -60,6 +61,27 @@ evaluator must reproduce these results, with the interpreter in
   `find_conflicts` lists such values and `advance_strict` rejects them. See
   [ADR 0001](adr/0001-conflicting-fixings.md).
 
+## Events (`language 2`)
+
+- Events run in date order. Blocks that share a date run in the order they are
+  declared.
+- Each block sees the state left by the previous one, and its own statements run
+  in order.
+- `terminate` stops the rest of the block and every later event. Payments already
+  issued stay pending and are paid on their dates.
+- A condition or assignment may use only values published by the event date. A
+  payment amount may use values published by the payment date. A payment cannot
+  be dated before its event.
+- A schedule is expanded once, by `bind`. Changing a calendar later does not move
+  the dates of a bound contract.
+- Nothing after a termination is evaluated, so later fixings are not needed.
+- A state that chains through a missing fixing is unknown. `advance` can report
+  the latest blocking fixing first and earlier ones once it arrives.
+- `states` gives each state after the last event at or before the cutoff.
+  `alive` is 0 once terminated.
+- Discretionary exercise is not supported.
+- Monitoring is at the scheduled dates only. It is not continuous monitoring.
+
 ## Branches and evaluation
 
 - An inactive branch is never evaluated. It needs no fixing and cannot fail.
@@ -73,9 +95,11 @@ evaluator must reproduce these results, with the interpreter in
 
 ## Identity
 
-- A payment ID is its position among the `pay` clauses in the source, starting
-  at 1. Dead branches keep their numbers. IDs do not change as a contract
-  reduces.
+- A `pay` clause is numbered by its position in the source, starting at 1. Dead
+  branches keep their numbers.
+- Outside events the payment ID is that number. In an `on` block it is
+  `clause * 100000 + occurrence`, where occurrence counts the dates of the
+  block's schedule from 1. IDs do not change as a contract reduces.
 - IDs are unique within one template only. The application combines them with
   its booking ID and template version.
 - A contract value is an immutable snapshot. Advancing it returns a new one and
@@ -86,8 +110,7 @@ evaluator must reproduce these results, with the interpreter in
 - The source declares `language 1`. A change that would alter the meaning of,
   or reject, an accepted `language 1` file requires a new language number.
   Version 1 files keep version 1 behaviour.
-- `language 2` is provisional until schedules and state are added. Until then
-  its files can need changes.
+- `language 2` is provisional until the first release that includes it.
 - The contract IR carries its own `kSchemaVersion`. Its dump and fingerprint can
   differ between schema versions.
 - Public functions and struct layouts are kept within a minor release. New

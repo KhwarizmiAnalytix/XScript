@@ -1,0 +1,32 @@
+# R2: worst-of memory autocallable on two equities. Coupons are per period.
+language 2
+trade WorstOfNote(issuer: Party, holder: Party, first: Equity<EUR>, second: Equity<EUR>,
+                  notional: Money<EUR>, coupon: Rate, start: Date, maturity: Date,
+                  settlement: Calendar) {
+    let first0 = observe(first, start)
+    let second0 = observe(second, start)
+
+    state memory: Integer = 0
+    schedule quarterly = dates(2028-04-05, 2028-07-05, 2028-10-05, maturity)
+
+    on quarterly {
+        let worst = min(observe(first) / first0, observe(second) / second0)
+        memory = memory + 1
+        if worst >= 0.80 then
+            pay issuer -> holder on lag(event_date, 2, settlement)
+                amount notional * coupon * memory
+            memory = 0
+        end
+        if event_date < maturity and worst >= 1.0 then
+            pay issuer -> holder on lag(event_date, 2, settlement) amount notional
+            terminate
+        end
+    }
+
+    on maturity {
+        let worst = min(observe(first) / first0, observe(second) / second0)
+        pay issuer -> holder on lag(event_date, 2, settlement)
+            amount notional * (if worst < 0.60 then worst else 1)
+        terminate
+    }
+}

@@ -10,7 +10,7 @@
 namespace xscript::ir
 {
 /// Raised when a field, operation or rule of the representation changes.
-inline constexpr int kSchemaVersion = 1;
+inline constexpr int kSchemaVersion = 2;
 
 enum class value_type : std::uint8_t
 {
@@ -47,7 +47,9 @@ enum class operation : std::uint8_t
     square_root,
     power,
     convert,
-    inverse
+    inverse,
+    select,  ///< condition, then, else; only the chosen branch is evaluated
+    state    ///< the value of a state variable at an event boundary
 };
 
 enum class observable_kind : std::uint8_t
@@ -123,18 +125,41 @@ struct payment_rule
 {
     payment                payment_;
     std::size_t            amount_ = 0;
-    std::vector<condition> conditions_;  ///< tested in order, stopping at the first failure
+    std::vector<condition> conditions_;       ///< tested in order, stopping at the first failure
+    std::uint32_t          instruction_ = 0;  ///< position of the pay clause in the source
+    std::uint32_t          occurrence_  = 0;  ///< 0 outside events
+};
+
+struct state_variable
+{
+    std::string name_;
+    value_type  type_ = value_type::number;
+    unit        unit_;
+};
+
+/// One dated event. For each state variable, the node holding its value before
+/// and after the event, when an unpaid obligation can still reach it.
+struct event
+{
+    day                                     date_{};
+    std::uint32_t                           occurrence_ = 0;
+    std::string                             label_;
+    std::vector<std::optional<std::size_t>> before_;
+    std::vector<std::optional<std::size_t>> after_;
+    std::vector<std::size_t>                payment_ids_;  ///< unpaid ones
 };
 
 struct contract_ir
 {
-    int                       schema_version_ = kSchemaVersion;
-    std::string               name_;
-    int                       language_ = 1;
-    std::optional<day>        through_;
-    std::vector<node>         nodes_;
-    std::vector<slot>         slots_;
-    std::vector<payment_rule> payments_;
+    int                         schema_version_ = kSchemaVersion;
+    std::string                 name_;
+    int                         language_ = 1;
+    std::optional<day>          through_;
+    std::vector<node>           nodes_;
+    std::vector<slot>           slots_;
+    std::vector<payment_rule>   payments_;
+    std::vector<state_variable> states_;
+    std::vector<event>          events_;  ///< in execution order
 };
 
 /// Supplies observed or simulated values. XScript never produces them.

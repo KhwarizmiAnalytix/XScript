@@ -37,7 +37,9 @@ constexpr std::string_view operation_names[] = {"constant",
     "sqrt",
     "pow",
     "convert",
-    "inverse"};
+    "inverse",
+    "select",
+    "state"};
 constexpr std::string_view type_names[]      = {"number", "money", "fx_rate", "boolean"};
 constexpr std::string_view kind_names[]      = {"index", "equity", "fx", "rate", "cms", "external"};
 
@@ -169,6 +171,11 @@ contract_ir inspect(const contract& trade)
         {
             entry.slot_ = slots.at(identify(source));
         }
+        else if (source.op_ == operation::state)
+        {
+            entry.parameter_ = source.name_;
+            entry.value_     = source.value_;
+        }
         else if (source.op_ == operation::input)
         {
             entry.parameter_ = source.name_;
@@ -177,14 +184,54 @@ contract_ir inspect(const contract& trade)
         moved[id] = result.nodes_.size();
         result.nodes_.push_back(std::move(entry));
     }
+    std::set<std::size_t> unpaid;
     for (const auto& item : data.active_)
     {
-        payment_rule rule{item.payment_, moved[item.amount_], {}};
+        payment_rule rule{
+            item.payment_, moved[item.amount_], {}, item.instruction_, item.occurrence_};
         for (const auto& g : item.guards_)
         {
             rule.conditions_.push_back({moved[g.test_], g.expected_});
         }
+        unpaid.insert(item.payment_.id_);
         result.payments_.push_back(std::move(rule));
+    }
+    for (const auto& variable : code.states_)
+    {
+        result.states_.push_back({variable.name_, variable.type_, variable.unit_});
+    }
+    auto reachable = [&](const std::vector<std::size_t>& ids)
+    {
+        std::vector<std::optional<std::size_t>> nodes;
+        nodes.reserve(ids.size());
+        for (auto id : ids)
+        {
+            nodes.push_back(used[id] ? std::optional{moved[id]} : std::nullopt);
+        }
+        return nodes;
+    };
+    for (const auto& source : code.events_)
+    {
+        event entry{source.date_,
+            source.occurrence_,
+            source.label_,
+            reachable(source.before_),
+            reachable(source.after_),
+            {}};
+        for (auto id : source.payments_)
+        {
+            if (unpaid.contains(id))
+            {
+                entry.payment_ids_.push_back(id);
+            }
+        }
+        const bool relevant =
+            !entry.payment_ids_.empty() ||
+            std::ranges::any_of(entry.after_, [](const auto& x) { return x.has_value(); });
+        if (!result.payments_.empty() && relevant)
+        {
+            result.events_.push_back(std::move(entry));
+        }
     }
     return result;
 }
@@ -200,7 +247,7 @@ void validate(const contract_ir& representation)
     {
         const auto& node = nodes[id];
         const auto  at   = "node " + std::to_string(id) + " ";
-        if (node.op_ > operation::inverse || node.type_ > value_type::boolean)
+        if (node.op_ > operation::state || node.type_ > value_type::boolean)
         {
             invalid(at + "has an unknown operation or type");
         }
@@ -256,6 +303,27 @@ void validate(const contract_ir& representation)
             invalid(at + "has a unit that does not match its type");
         }
     }
+    for (const auto& item : representation.events_)
+    {
+        if (item.before_.size() != representation.states_.size() ||
+            item.after_.size() != representation.states_.size())
+        {
+            invalid("an event needs one entry per state variable");
+        }
+        for (const auto* side : {&item.before_, &item.after_})
+        {
+            for (std::size_t i = 0; i < side->size(); ++i)
+            {
+                const auto node = (*side)[i];
+                if (node && (*node >= nodes.size() ||
+                                nodes[*node].type_ != representation.states_[i].type_ ||
+                                nodes[*node].unit_ != representation.states_[i].unit_))
+                {
+                    invalid("an event refers to a node that is not its state");
+                }
+            }
+        }
+    }
     std::set<std::size_t> ids;
     for (const auto& rule : representation.payments_)
     {
@@ -308,7 +376,8 @@ std::string dump(const contract_ir& representation)
         {
             out += "/" + node.unit_.quote_currency_;
         }
-        if (node.op_ == operation::constant || node.op_ == operation::input)
+        if (node.op_ == operation::constant || node.op_ == operation::input ||
+            node.op_ == operation::state)
         {
             out += " " + quoted(node.parameter_) + " " + number(node.value_);
         }
@@ -330,6 +399,32 @@ std::string dump(const contract_ir& representation)
         for (const auto& test : rule.conditions_)
         {
             out += (test.expected_ ? " if %" : " unless %") + std::to_string(test.node_);
+        }
+        out += '\n';
+    }
+    auto list = [](const std::vector<std::optional<std::size_t>>& nodes)
+    {
+        std::string text;
+        for (const auto& node : nodes)
+        {
+            text += node ? " %" + std::to_string(*node) : std::string(" -");
+        }
+        return text;
+    };
+    for (const auto& variable : representation.states_)
+    {
+        out += "state " + quoted(variable.name_) + " " +
+               std::string(type_names[static_cast<std::size_t>(variable.type_)]) + " " +
+               quoted(variable.unit_.currency_) + '\n';
+    }
+    for (const auto& item : representation.events_)
+    {
+        out += "event " + iso_date(item.date_) + " " + std::to_string(item.occurrence_) + " " +
+               quoted(item.label_) + " before" + list(item.before_) + " after" + list(item.after_) +
+               " pays";
+        for (auto id : item.payment_ids_)
+        {
+            out += " " + std::to_string(id);
         }
         out += '\n';
     }

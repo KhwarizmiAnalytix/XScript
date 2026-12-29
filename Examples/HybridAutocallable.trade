@@ -1,0 +1,46 @@
+# R6: equity, FX and CMS autocallable. Coupons are per quarter. On a shared date
+# the knock-in is monitored first, then the coupon and autocall, then maturity.
+# The FX quote is a condition only. Nothing is converted.
+language 2
+trade HybridAutocallable(
+    issuer: Party, holder: Party, eq_eur: Equity<EUR>, eq_usd: Equity<USD>,
+    fx: FxPair<EUR, USD>, cms10y: CmsRate<EUR, 10Y>, cms2y: CmsRate<EUR, 2Y>,
+    notional: Money<EUR>, coupon: Rate, start: Date, maturity: Date,
+    observation: Calendar, settlement: Calendar) {
+    let eur0 = observe(eq_eur, start)
+    let usd0 = observe(eq_usd, start)
+    let fx0 = observe(fx, start)
+
+    state memory: Integer = 0
+    state knocked_in: Boolean = false
+    schedule daily = business_days(start, maturity, observation)
+    schedule quarterly = periodic(start, maturity, 3M, observation)
+
+    on daily {
+        if min(observe(eq_eur) / eur0, observe(eq_usd) / usd0) < 0.60 then
+            knocked_in = true
+        end
+    }
+
+    on quarterly {
+        let worst = min(observe(eq_eur) / eur0, observe(eq_usd) / usd0)
+        let currency = observe(fx) / fx0
+        memory = memory + 1
+        if worst >= 0.80 and currency >= 0.90 and observe(cms10y) - observe(cms2y) >= 0 then
+            pay issuer -> holder on lag(event_date, 2, settlement)
+                amount notional * coupon * memory
+            memory = 0
+        end
+        if event_date < maturity and worst >= 1.0 and currency >= 1.0 then
+            pay issuer -> holder on lag(event_date, 2, settlement) amount notional
+            terminate  # unpaid memory is forfeited, issued payments remain
+        end
+    }
+
+    on maturity {
+        let worst = min(observe(eq_eur) / eur0, observe(eq_usd) / usd0)
+        pay issuer -> holder on lag(event_date, 2, settlement)
+            amount notional * (if knocked_in then clamp(worst, 0, 1) else 1)
+        terminate
+    }
+}

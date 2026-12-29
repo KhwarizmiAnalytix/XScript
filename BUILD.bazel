@@ -76,6 +76,14 @@ cc_test(
     deps = [":XScript"],
 )
 
+cc_test(
+    name = "events",
+    size = "small",
+    srcs = ["Testing/Cxx/TestEvents.cpp", "Testing/Cxx/TestSupport.h"],
+    data = glob(["Examples/*.trade"]),
+    deps = [":XScript"],
+)
+
 # bazel run -c opt //:bench_xscript (reads Examples/ from its runfiles)
 cc_binary(
     name = "bench_xscript",

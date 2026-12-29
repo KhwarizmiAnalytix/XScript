@@ -350,7 +350,7 @@ void representation()
         change(copy);
         rejects([&] { ir::validate(copy); }, reason);
     };
-    broken([](auto& x) { x.schema_version_ = 2; }, "schema version");
+    broken([](auto& x) { x.schema_version_ = ir::kSchemaVersion + 1; }, "schema version");
     broken([](auto& x) { x.nodes_.back().operands_.pop_back(); }, "operand count");
     broken([](auto& x) { x.nodes_.back().operands_[0] = x.nodes_.size(); }, "forward");
     broken([](auto& x) { x.nodes_.back().unit_.currency_ = "USD"; }, "inconsistent");

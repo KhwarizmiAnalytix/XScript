@@ -52,6 +52,12 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     add_test(NAME typed COMMAND xscript_typed_tests
              WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
+    add_executable(xscript_event_tests Testing/Cxx/TestEvents.cpp)
+    xscript_apply_options(xscript_event_tests)
+    target_link_libraries(xscript_event_tests PRIVATE XScript)
+    add_test(NAME events COMMAND xscript_event_tests
+             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
     # Built with the tests so it cannot rot. The smoke run checks no timings.
     add_executable(bench_xscript Testing/Benchmark/BenchXScript.cpp)
     xscript_apply_options(bench_xscript)
@@ -123,6 +129,30 @@ if(XSCRIPT_WITH_INSTRUMENTS)
   )
 endif()
 
+option(XSCRIPT_WITH_DATETIME "Enable the DateTime reference data adapter" OFF)
+if(XSCRIPT_WITH_DATETIME)
+  if(NOT TARGET DateTime::DateTime)
+    find_package(DateTime CONFIG REQUIRED)
+  endif()
+  add_library(xscript_datetime INTERFACE)
+  add_library(XScript::DateTime ALIAS xscript_datetime)
+  set_target_properties(xscript_datetime PROPERTIES EXPORT_NAME DateTime)
+  target_link_libraries(xscript_datetime INTERFACE XScript DateTime::DateTime)
+  install(FILES include/xscript/datetime.h
+          DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/xscript
+  )
+  install(TARGETS xscript_datetime EXPORT XScriptDateTimeTargets)
+  install(EXPORT XScriptDateTimeTargets NAMESPACE XScript::
+          DESTINATION ${config_dir}
+  )
+  if(TARGET xscript_tests)
+    add_executable(xscript_datetime_tests Testing/Cxx/TestDateTime.cpp)
+    xscript_apply_options(xscript_datetime_tests)
+    target_link_libraries(xscript_datetime_tests PRIVATE XScript::DateTime)
+    add_test(NAME datetime COMMAND xscript_datetime_tests)
+  endif()
+endif()
+
 if(TARGET xscript_tests)
   add_executable(test_instruments Testing/Cxx/TestInstruments.cpp)
   xscript_apply_options(test_instruments)
@@ -144,6 +174,7 @@ if(TARGET xscript_tests)
       contracts
       semantics
       typed
+      events
       benchmark_smoke
       cli
       consumer

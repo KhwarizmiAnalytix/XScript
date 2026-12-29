@@ -8,4 +8,12 @@ if("Instruments" IN_LIST XScript_FIND_COMPONENTS
   include("${CMAKE_CURRENT_LIST_DIR}/XScriptInstrumentsTargets.cmake")
   set(XScript_Instruments_FOUND TRUE)
 endif()
+if("DateTime" IN_LIST XScript_FIND_COMPONENTS
+   AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/XScriptDateTimeTargets.cmake"
+)
+  include(CMakeFindDependencyMacro)
+  find_dependency(DateTime CONFIG)
+  include("${CMAKE_CURRENT_LIST_DIR}/XScriptDateTimeTargets.cmake")
+  set(XScript_DateTime_FOUND TRUE)
+endif()
 check_required_components(XScript)

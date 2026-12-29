@@ -18,7 +18,7 @@ for mode in OFF ON; do
 done
 if [ "$#" -gt 0 ]; then
     python3 Scripts/setup.py config.build.test.install.ninja.clangtidy.instruments \
-        --build-dir=build-integration --prefix-path="$1" \
+        --build-dir=build-integration --prefix-path="$1" -DXSCRIPT_WITH_DATETIME=ON \
         --install-prefix="$PWD/build-integration/prefix"
     cmake -S Testing/Consumer -B build-integration/consumer -G Ninja -DTEST_INSTRUMENTS=ON \
         -DCMAKE_PREFIX_PATH="$PWD/build-integration/prefix;$1" -DCMAKE_CXX_CLANG_TIDY=clang-tidy

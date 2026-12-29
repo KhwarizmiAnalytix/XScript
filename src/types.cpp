@@ -26,8 +26,10 @@ unsigned arity(op operation)
     case op::logarithm:
     case op::square_root:
     case op::inverse:
+    case op::state:
         return 1;
     case op::clamp:
+    case op::select:
         return 3;
     default:
         return 2;
@@ -48,6 +50,14 @@ std::optional<typed> result_type(op operation, std::span<const typed> args)
     if (operation == op::logical_and || operation == op::logical_or || operation == op::logical_not)
     {
         return all_boolean ? std::optional{boolean} : std::nullopt;
+    }
+    if (operation == op::state)
+    {
+        return a;
+    }
+    if (operation == op::select)
+    {
+        return a == boolean && args[1] == args[2] ? std::optional{args[1]} : std::nullopt;
     }
     if (std::ranges::any_of(args, [](const typed& x) { return x.type_ == value_type::boolean; }))
     {

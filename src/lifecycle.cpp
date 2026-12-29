@@ -97,17 +97,98 @@ public:
     explicit interpreter(const state& data) : data_(data), cache_(data.code_->nodes_.size()) {}
     std::optional<double> value(node_id id)
     {
-        auto& entry = cache_.at(id);
-        if (!entry.visited_)
-        {
-            entry.value_   = compute(data_.code_->nodes_.at(id));
-            entry.visited_ = true;
-        }
-        return entry.value_;
+        resolve(id, 0);
+        return cache_[id].value_;
     }
     std::set<fixing_key> missing_;
 
 private:
+    // Ordinary expressions recurse. A state variable chains through every past
+    // event, so beyond a safe depth the pending nodes go on a stack instead.
+    void resolve(node_id id, unsigned depth)
+    {
+        if (cache_.at(id).visited_)
+        {
+            return;
+        }
+        if (depth >= 200)
+        {
+            resolve_deep(id);
+            return;
+        }
+        const auto& node = data_.code_->nodes_.at(id);
+        if (node.op_ == op::logical_and || node.op_ == op::logical_or || node.op_ == op::select)
+        {
+            while (const auto next = needed(node))
+            {
+                resolve(*next, depth + 1);
+            }
+        }
+        else
+        {
+            for (unsigned i = 0; i < node.arity_; ++i)
+            {
+                resolve(node.args_[i], depth + 1);
+            }
+        }
+        store(id, node);
+    }
+    void resolve_deep(node_id root)
+    {
+        std::vector<node_id> stack{root};
+        while (!stack.empty())
+        {
+            const auto  id   = stack.back();
+            const auto& node = data_.code_->nodes_.at(id);
+            if (!cache_[id].visited_)
+            {
+                if (const auto next = needed(node))
+                {
+                    stack.push_back(*next);
+                    continue;
+                }
+                store(id, node);
+            }
+            stack.pop_back();
+        }
+    }
+    void store(node_id id, const expression& node)
+    {
+        cache_[id].value_   = compute(node);
+        cache_[id].visited_ = true;
+    }
+    // The next operand to evaluate before the node itself can be.
+    std::optional<node_id> needed(const expression& node) const
+    {
+        auto unvisited = [&](unsigned i) -> std::optional<node_id>
+        { return cache_[node.args_[i]].visited_ ? std::nullopt : std::optional{node.args_[i]}; };
+        if (node.op_ == op::logical_and || node.op_ == op::logical_or || node.op_ == op::select)
+        {
+            if (auto first = unvisited(0))
+            {
+                return first;
+            }
+            const auto test = cache_[node.args_[0]].value_;
+            if (!test)
+            {
+                return {};
+            }
+            if (node.op_ == op::select)
+            {
+                return unvisited(*test != 0 ? 1 : 2);
+            }
+            // The right side is not evaluated unless the left one needs it.
+            return (*test != 0) == (node.op_ == op::logical_or) ? std::nullopt : unvisited(1);
+        }
+        for (unsigned i = 0; i < node.arity_; ++i)
+        {
+            if (auto next = unvisited(i))
+            {
+                return next;
+            }
+        }
+        return {};
+    }
     std::optional<double> compute(const expression& node)
     {
         switch (node.op_)
@@ -142,24 +223,30 @@ private:
         case op::logical_and:
         case op::logical_or:
         {
-            // The right side is not evaluated until the left one needs it.
-            auto lhs = value(node.args_[0]);
+            const auto lhs = cache_[node.args_[0]].value_;
             if (!lhs || (*lhs != 0) == (node.op_ == op::logical_or))
             {
                 return lhs;
             }
-            return value(node.args_[1]);
+            return cache_[node.args_[1]].value_;
         }
+        case op::select:
+        {
+            const auto test = cache_[node.args_[0]].value_;
+            return test ? cache_[node.args_[*test != 0 ? 1 : 2]].value_ : std::nullopt;
+        }
+        case op::state:
+            return cache_[node.args_[0]].value_;
         default:
         {
             double args[3]{};
             bool   known = true;
             for (unsigned i = 0; i < node.arity_; ++i)
             {
-                // Visit every operand so all missing fixings are reported.
-                auto arg = value(node.args_[i]);
-                known    = known && arg.has_value();
-                args[i]  = arg.value_or(0);
+                // Every operand was visited, so all missing fixings are reported.
+                const auto arg = cache_[node.args_[i]].value_;
+                known          = known && arg.has_value();
+                args[i]        = arg.value_or(0);
             }
             if (!known)
             {
@@ -217,24 +304,27 @@ void check_cutoff(const state& data, day through)
     }
 }
 
-void collect(const state& data, node_id id, std::set<node_id>& seen, std::set<observation>& out)
+void collect(const state& data, node_id root, std::set<node_id>& seen, std::set<observation>& out)
 {
-    if (!seen.insert(id).second)
+    std::vector<node_id> pending{root};
+    while (!pending.empty())
     {
-        return;
-    }
-    const auto& node = data.code_->nodes_[id];
-    if (node.op_ == op::observe)
-    {
-        auto obs = request(data, node);
-        if (obs.available_ > data.through_ || !data.known_.contains(obs.key_))
+        const auto id = pending.back();
+        pending.pop_back();
+        if (!seen.insert(id).second)
         {
-            out.insert(std::move(obs));
+            continue;
         }
-    }
-    for (unsigned i = 0; i < node.arity_; ++i)
-    {
-        collect(data, node.args_[i], seen, out);
+        const auto& node = data.code_->nodes_[id];
+        if (node.op_ == op::observe)
+        {
+            auto obs = request(data, node);
+            if (obs.available_ > data.through_ || !data.known_.contains(obs.key_))
+            {
+                out.insert(std::move(obs));
+            }
+        }
+        pending.insert(pending.end(), node.args_, node.args_ + node.arity_);
     }
 }
 }  // namespace
@@ -268,6 +358,33 @@ swap_terms script::bind_swap(const terms& inputs) const
         result.payer_ == result.counterparty_)
     {
         throw diagnostic("expected distinct, nonempty swap parties");
+    }
+    return result;
+}
+
+std::vector<state_value> states(const contract& trade)
+{
+    const auto& data = *trade.data_;
+    const auto& code = *data.code_;
+    if (code.events_.empty())
+    {
+        return {};
+    }
+    const std::vector<node_id>* current = &code.events_.front().before_;
+    for (const auto& item : code.events_)
+    {
+        if (item.date_ > data.through_)
+        {
+            break;
+        }
+        current = &item.after_;
+    }
+    interpreter              eval(data);
+    std::vector<state_value> result;
+    result.reserve(code.states_.size());
+    for (std::size_t i = 0; i < code.states_.size(); ++i)
+    {
+        result.push_back({code.states_[i].name_, eval.value((*current)[i])});
     }
     return result;
 }

@@ -73,9 +73,13 @@ auto paid = ts::advance(first.remaining_, ts::parse_date("2028-01-07"), {});
 ```
 
 `language 2` adds money, date and currency parameters, typed equity, FX and rate
-observables, mathematical functions and Boolean logic. `xscript/ir.h` exposes
+observables, mathematical functions, Boolean logic, schedules, contract state and
+dated events. `xscript/ir.h` exposes
 the bound contract to external pricing code. See [the language
-guide](docs/language.md) and [VanillaCall.trade](Examples/VanillaCall.trade).
+guide](docs/language.md), [VanillaCall.trade](Examples/VanillaCall.trade) and
+[HybridAutocallable.trade](Examples/HybridAutocallable.trade). Contracts with
+calendar schedules are bound from C++ with `datetime_reference_data`
+(`-DXSCRIPT_WITH_DATETIME=ON`) or your own `reference_data`.
 
 `advance` keeps the first value stored for a fixing. To reject a later,
 different value, call `advance_strict`. See [the semantics](docs/semantics.md).

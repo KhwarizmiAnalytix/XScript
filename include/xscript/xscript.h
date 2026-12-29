@@ -76,6 +76,28 @@ struct fixing_conflict
     bool       operator==(const fixing_conflict&) const = default;
 };
 
+/// Calendar arithmetic used to expand schedules at binding. XScript holds no
+/// calendars. See xscript/datetime.h for the DateTime implementation.
+class reference_data
+{
+public:
+    virtual ~reference_data() = default;
+    /// Business days from start to end, both included, ascending.
+    virtual std::vector<day> business_days(std::string_view calendar, day start, day end) const = 0;
+    /// Adjusted period end dates after start through end, ascending.
+    virtual std::vector<day> periodic(
+        std::string_view calendar, day start, day end, std::string_view tenor) const = 0;
+    /// date moved by count business days. Negative is earlier, zero adjusts.
+    virtual day shift(std::string_view calendar, day date, int count) const = 0;
+};
+
+/// A contract state variable after the last event at or before the cutoff.
+struct state_value
+{
+    std::string           name_;
+    std::optional<double> value_;  ///< empty while it depends on a missing fixing
+};
+
 struct swap_leg
 {
     std::string currency_;
@@ -116,6 +138,7 @@ private:
     std::shared_ptr<const detail::program> code_;
     friend script                          parse(std::string_view, std::string);
     friend contract                        bind(const script&, const terms&);
+    friend contract                        bind(const script&, const terms&, const reference_data&);
 };
 
 /// Parse and statically check all branches, including observation availability.
@@ -130,6 +153,8 @@ private:
     explicit contract(std::shared_ptr<const detail::state> data);
     std::shared_ptr<const detail::state> data_;
     friend contract                      bind(const script&, const terms&);
+    friend contract                      bind(const script&, const terms&, const reference_data&);
+    friend std::vector<state_value>      states(const contract&);
     friend std::vector<requirement>      requirements(const contract&);
     friend advancement                   advance(const contract&, day, const fixings&);
     friend std::vector<fixing_conflict>  find_conflicts(const contract&, day, const fixings&);
@@ -143,7 +168,11 @@ struct advancement
     std::vector<fixing_key> missing_;
 };
 
-contract                 bind(const script& source, const terms& inputs);
+contract bind(const script& source, const terms& inputs);
+/// For contracts whose schedules or date lags need calendars.
+contract bind(const script& source, const terms& inputs, const reference_data& calendars);
+/// Empty for a contract without events. `alive` is false once terminated.
+std::vector<state_value> states(const contract& trade);
 std::vector<requirement> requirements(const contract& trade);
 /// Inclusive cutoff. Missing published values block only dependent obligations.
 /// Continue from remaining_ to avoid emitting a payment twice.
