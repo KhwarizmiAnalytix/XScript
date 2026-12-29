@@ -79,7 +79,9 @@ It has no intraday ordering or automatic holiday adjustment.
    An unchanged cutoff is allowed, so late fixings can be supplied. The first
    stored value for each key stays fixed. To correct a value, replay the original
    booking against corrected history. Reconcile previously emitted payments
-   separately. The application owns booking IDs, storage and settlement.
+   separately. Use `advance_strict` to reject a conflicting value instead of
+   ignoring it, or `find_conflicts` to list them. The application owns booking
+   IDs, storage and settlement.
 6. `evaluate` resolves the whole remaining path with supplied scenario values.
    It fails if an active payment needs an unavailable input.
 

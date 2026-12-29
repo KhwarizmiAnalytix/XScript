@@ -15,7 +15,7 @@ trade EuropeanCall(bank: Party, client: Party, index: Index, strike: PositiveNum
 }
 ```
 
-[Language guide](docs/language.md) · [Examples](Examples) · [C++ API](include/xscript/xscript.h) · [Design](docs/design.md)
+[Language guide](docs/language.md) · [Examples](Examples) · [C++ API](include/xscript/xscript.h) · [Design](docs/design.md) · [Semantics](docs/semantics.md) · [Status](docs/implementation-status.md)
 
 ## Try the two-date note
 
@@ -72,6 +72,9 @@ auto paid = ts::advance(first.remaining_, ts::parse_date("2028-01-07"), {});
 // paid.due_ contains one payment. paid.remaining_.empty() is true.
 ```
 
+`advance` keeps the first value stored for a fixing. To reject a later,
+different value, call `advance_strict`. See [the semantics](docs/semantics.md).
+
 ## Native swaps
 
 [FiveYearOIS.trade](Examples/FiveYearOIS.trade) uses the optional CMake adapter
@@ -103,6 +106,8 @@ with a direct construction using weekend-only calendars and a flat 2% test curve
 ## Development
 
 - Run `bazel test //...` for the core and `bazel run //:xscript -- --help` for the CLI.
+- Run `build/bench_xscript` from the repository root (or
+  `bazel run -c opt //:bench_xscript`) for interpreter latency in a Release build.
 - Run `Scripts/verify.sh` with Ninja, Clang, clang-format and clang-tidy available to
   check formatting, static analysis, static and shared builds, CLI tests and installed
   consumers. Supply an absolute Instruments installation prefix as the first argument

@@ -54,6 +54,21 @@ cc_test(
 )
 
 cc_test(
+    name = "semantics",
+    size = "small",
+    srcs = ["Testing/Cxx/TestSemantics.cpp", "Testing/Cxx/TestSupport.h"],
+    deps = [":XScript"],
+)
+
+# bazel run -c opt //:bench_xscript (reads Examples/ from its runfiles)
+cc_binary(
+    name = "bench_xscript",
+    srcs = ["Testing/Benchmark/BenchXScript.cpp"],
+    data = ["Examples/TwoDateNote.trade"],
+    deps = [":XScript"],
+)
+
+cc_test(
     name = "xscript_consumer_test",
     size = "small",
     srcs = ["Testing/Consumer/main.cpp"],

@@ -67,6 +67,15 @@ struct requirement
     std::optional<double>    known_amount_;
 };
 
+/// A published value that differs from the one a snapshot already stored.
+struct fixing_conflict
+{
+    fixing_key key_;
+    double     stored_;
+    double     supplied_;
+    bool       operator==(const fixing_conflict&) const = default;
+};
+
 struct swap_leg
 {
     std::string currency_;
@@ -118,6 +127,7 @@ private:
     friend contract                      bind(const script&, const terms&);
     friend std::vector<requirement>      requirements(const contract&);
     friend advancement                   advance(const contract&, day, const fixings&);
+    friend std::vector<fixing_conflict>  find_conflicts(const contract&, day, const fixings&);
 };
 
 struct advancement
@@ -131,6 +141,13 @@ contract                 bind(const script& source, const terms& inputs);
 std::vector<requirement> requirements(const contract& trade);
 /// Inclusive cutoff. Missing published values block only dependent obligations.
 /// Continue from remaining_ to avoid emitting a payment twice.
-advancement            advance(const contract& trade, day through, const fixings& history);
+advancement advance(const contract& trade, day through, const fixings& history);
+/// Values that advance() would ignore at this cutoff because trade already stores a
+/// different one. Ordered by key. Throws if the cutoff moves backwards.
+std::vector<fixing_conflict> find_conflicts(
+    const contract& trade, day through, const fixings& history);
+/// advance(), except that any conflict throws a diagnostic. To correct history,
+/// replay the original booking and reconcile payments already emitted.
+advancement            advance_strict(const contract& trade, day through, const fixings& history);
 std::vector<cash_flow> evaluate(const contract& trade, const fixings& scenario);
 }  // namespace xscript

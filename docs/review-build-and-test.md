@@ -1,7 +1,7 @@
 # Review, build, and test
 
-Date: 2026-12-28  
-Scope: uncommitted working tree on `main` (`44fd81a` plus the TradeScript → XScript rename, CMake/Bazel packaging, lint/setup tooling, and test updates).  
+Date: 2026-12-28\
+Scope: uncommitted working tree on `main` (`44fd81a` plus the TradeScript → XScript rename, CMake/Bazel packaging, lint/setup tooling, and test updates).\
 Disposition: the core library, CLI, installed CMake consumers, and optional Instruments adapter built and passed on this macOS Clang host. Remaining items are packaging, CI, and tooling gaps rather than failing tests.
 
 Source under review was left unchanged. This report is the only added file.

@@ -3,7 +3,9 @@
 #include "model.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
+#include <map>
 #include <set>
 #include <utility>
 
@@ -120,6 +122,40 @@ private:
     const state&       data_;
     std::vector<entry> cache_;
 };
+
+// Shortest form that round-trips, so adjacent doubles print differently.
+std::string format(double value)
+{
+    char buffer[32];
+    auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
+    return {buffer, result.ptr};
+}
+
+// Visit each supplied value that an observation may read by this cutoff.
+template <class Visit>
+void published(const state& data, day through, const fixings& history, Visit visit)
+{
+    for (const auto& node : data.code_->nodes_)
+    {
+        if (node.op_ != op::OBSERVE || node.available_ > through)
+        {
+            continue;
+        }
+        auto key = request(data, node).key_;
+        if (auto it = history.find(key); it != history.end())
+        {
+            visit(key, it->second);
+        }
+    }
+}
+
+void check_cutoff(const state& data, day through)
+{
+    if (through < data.through_)
+    {
+        throw diagnostic("cutoff cannot move backwards");
+    }
+}
 
 void collect(const state& data, node_id id, std::set<node_id>& seen, std::set<observation>& out)
 {
@@ -253,25 +289,14 @@ std::vector<requirement> requirements(const contract& trade)
 
 advancement advance(const contract& trade, day through, const fixings& history)
 {
-    if (through < trade.data_->through_)
-    {
-        throw diagnostic("cutoff cannot move backwards");
-    }
+    check_cutoff(*trade.data_, through);
     auto data      = std::make_shared<state>(*trade.data_);
     data->through_ = through;
     // Keep already published inputs even when a branch is still undecided.
-    for (const auto& node : data->code_->nodes_)
-    {
-        if (node.op_ != op::OBSERVE || node.available_ > through)
-        {
-            continue;
-        }
-        auto key = request(*data, node).key_;
-        if (auto it = history.find(key); it != history.end())
-        {
-            data->known_.try_emplace(key, it->second);
-        }
-    }
+    published(*data,
+        through,
+        history,
+        [&](const fixing_key& key, double value) { data->known_.try_emplace(key, value); });
     interpreter            eval(*data);
     std::vector<cash_flow> due;
     auto                   consumed = [&](obligation& item)
@@ -312,6 +337,48 @@ advancement advance(const contract& trade, day through, const fixings& history)
         due.end(),
         [](const auto& a, const auto& b) { return a.payment_.date_ < b.payment_.date_; });
     return {std::move(due), contract(data), {eval.missing_.begin(), eval.missing_.end()}};
+}
+
+std::vector<fixing_conflict> find_conflicts(
+    const contract& trade, day through, const fixings& history)
+{
+    const auto& data = *trade.data_;
+    check_cutoff(data, through);
+    std::map<fixing_key, fixing_conflict> found;
+    published(data,
+        through,
+        history,
+        [&](const fixing_key& key, double value)
+        {
+            auto it = data.known_.find(key);
+            if (it == data.known_.end() || it->second == value ||
+                (std::isnan(it->second) && std::isnan(value)))
+            {
+                return;
+            }
+            found.try_emplace(key, fixing_conflict{key, it->second, value});
+        });
+    std::vector<fixing_conflict> result;
+    result.reserve(found.size());
+    for (const auto& [key, conflict] : found)
+    {
+        result.push_back(conflict);
+    }
+    return result;
+}
+
+advancement advance_strict(const contract& trade, day through, const fixings& history)
+{
+    auto found = find_conflicts(trade, through, history);
+    if (!found.empty())
+    {
+        const auto& first = found.front();
+        throw diagnostic("conflicting fixing " + first.key_.index_ + "@" +
+                         iso_date(first.key_.date_) + ": stored " + format(first.stored_) +
+                         ", supplied " + format(first.supplied_) + " (" +
+                         std::to_string(found.size()) + " in total)");
+    }
+    return xscript::advance(trade, through, history);
 }
 
 std::vector<cash_flow> evaluate(const contract& trade, const fixings& scenario)

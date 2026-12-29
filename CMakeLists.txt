@@ -39,6 +39,17 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     add_executable(xscript_tests Testing/Cxx/TestXScript.cpp)
     xscript_apply_options(xscript_tests)
     target_link_libraries(xscript_tests PRIVATE XScript)
+    add_executable(xscript_semantics_tests Testing/Cxx/TestSemantics.cpp)
+    xscript_apply_options(xscript_semantics_tests)
+    target_link_libraries(xscript_semantics_tests PRIVATE XScript)
+    add_test(NAME semantics COMMAND xscript_semantics_tests)
+    # Built with the tests so it cannot rot. The smoke run checks no timings.
+    add_executable(bench_xscript Testing/Benchmark/BenchXScript.cpp)
+    xscript_apply_options(bench_xscript)
+    target_link_libraries(bench_xscript PRIVATE XScript)
+    add_test(NAME benchmark_smoke COMMAND bench_xscript 10
+             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
     add_executable(xscript_consumer Testing/Consumer/main.cpp)
     xscript_apply_options(xscript_consumer)
     target_link_libraries(xscript_consumer PRIVATE XScript)
@@ -121,7 +132,7 @@ if(TARGET xscript_tests)
   )
   if(XSCRIPT_ENABLE_COVERAGE)
     set_tests_properties(
-      contracts cli consumer ${swap_test}
+      contracts semantics benchmark_smoke cli consumer ${swap_test}
       PROPERTIES ENVIRONMENT
                  "LLVM_PROFILE_FILE=${PROJECT_BINARY_DIR}/%p.profraw"
     )
