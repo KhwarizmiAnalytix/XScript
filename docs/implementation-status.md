@@ -18,7 +18,7 @@ none of these commits.
 | 6 CUDA | **Not met** | Generated source, [host emulation](../Testing/Cuda) | `nvcc` build, GPU runs, runtime adapter |
 | 7 Exercise | Committed, CI not run | `exercise(party)`, grid, tree and [regression](../src/simulation.cpp) providers, R7 against a tree | Upper bounds, more underlyings and states |
 | 8 Specialized and hybrid pricing | Committed, with limits below | Linear decomposition, approximation policy, control-variate hybrid, [joint model](../include/xscript/joint.h), [extension example](../Examples/Extension/SpecializedProvider.cpp) | Composable plan nodes, a calibrated rate model |
-| 9 Integration, risk, release | Partial | [Trade records](persistence.md), [risk and adjoint](pricing.md), Market adapter, XBind Python module, [XBench suite](../Testing/XBench), version 0.2.0 and [changelog](../CHANGELOG.md), CI jobs | XGraph, GPU, a tagged release, a CI run |
+| 9 Integration, risk, release | Partial | [Trade records](persistence.md), [risk and adjoint](pricing.md), Market adapter, XBind Python module, [XGraph adapter](persistence.md#xgraph), [XBench suite](../Testing/XBench), version 0.2.0 and [changelog](../CHANGELOG.md), CI jobs | GPU, a tagged release, a CI run |
 
 ## Remaining plan
 
@@ -35,13 +35,14 @@ In order. Each step is done when its evidence is in the repository.
 | 7 | Dual upper bound for exercise; regression with contract state and more underlyings | 7 | Bounds bracket the R7 references | Nothing |
 | 8 | Adjoint sensitivities for several factors | 9 | Agreement with bumps on smooth payoffs | Step 4 |
 | 9 | CI for the DateTime and Market adapters, Python module and XBench suite; Bazel package with `XScript::Pricing` | 9 | Jobs in the workflow | Step 1, sibling repositories in CI |
-| 10 | XGraph adapter | 9 | An installed consumer | XGraph |
+| 10 | CI for the XGraph adapter and a Bazel target | 9 | Jobs in the workflow | Step 1, XGraph in CI |
 | 11 | Tagged 0.2.0 release | 9 | A tag with tested installation | Steps 1, 2 and 9 |
 
 ## Milestones 5 to 9 limitations
 
 - No GPU result of any kind exists. See [ADR 0007](adr/0007-cuda-source.md).
-- There is no XGraph adapter. XGraph is not available.
+- The XGraph adapter needs XGraph `7a491cb` or later on macOS, has no CI job and
+  has no Bazel target.
 - The joint model is a flat reference model. It reports one currency, and its
   rates do not feed discounting. See [ADR 0009](adr/0009-joint-model-lattice-adjoint.md).
 - The grid, tree and regression handle one underlying. Under the joint model

@@ -19,3 +19,11 @@ if(TEST_INSTRUMENTS)
            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.."
   )
 endif()
+if(TEST_XGRAPH)
+  find_package(XScript 0.2 CONFIG REQUIRED COMPONENTS XGraph)
+  add_executable(installed_graph ../Cxx/TestXGraph.cpp)
+  target_link_libraries(installed_graph PRIVATE XScript::XGraph)
+  add_test(NAME installed_graph COMMAND installed_graph
+           WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.."
+  )
+endif()

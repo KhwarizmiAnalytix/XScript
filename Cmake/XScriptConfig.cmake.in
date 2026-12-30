@@ -32,4 +32,12 @@ if("Market" IN_LIST XScript_FIND_COMPONENTS
   include("${CMAKE_CURRENT_LIST_DIR}/XScriptMarketTargets.cmake")
   set(XScript_Market_FOUND TRUE)
 endif()
+if("XGraph" IN_LIST XScript_FIND_COMPONENTS
+   AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/XScriptXGraphTargets.cmake"
+)
+  include(CMakeFindDependencyMacro)
+  find_dependency(XGraph CONFIG)
+  include("${CMAKE_CURRENT_LIST_DIR}/XScriptXGraphTargets.cmake")
+  set(XScript_XGraph_FOUND TRUE)
+endif()
 check_required_components(XScript)

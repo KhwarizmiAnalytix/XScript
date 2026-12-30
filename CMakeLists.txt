@@ -268,6 +268,42 @@ if(XSCRIPT_WITH_MARKET)
   endif()
 endif()
 
+option(XSCRIPT_WITH_XGRAPH "Enable the XGraph adapter" OFF)
+if(XSCRIPT_WITH_XGRAPH)
+  if(NOT TARGET XGraph::XGraph)
+    find_package(XGraph CONFIG REQUIRED)
+  endif()
+  add_library(xscript_xgraph INTERFACE)
+  add_library(XScript::XGraph ALIAS xscript_xgraph)
+  set_target_properties(xscript_xgraph PROPERTIES EXPORT_NAME XGraph)
+  target_link_libraries(xscript_xgraph INTERFACE xscript_pricing XGraph::XGraph)
+  install(FILES include/xscript/xgraph.h
+          DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/xscript
+  )
+  install(TARGETS xscript_xgraph EXPORT XScriptXGraphTargets)
+  install(EXPORT XScriptXGraphTargets NAMESPACE XScript::
+          DESTINATION ${config_dir}
+  )
+  if(TARGET xscript_tests)
+    add_executable(xscript_xgraph_tests Testing/Cxx/TestXGraph.cpp)
+    xscript_apply_options(xscript_xgraph_tests)
+    target_link_libraries(xscript_xgraph_tests PRIVATE XScript::XGraph)
+    set(xgraph_arguments)
+    if(XSCRIPT_WITH_COMPILER)
+      target_link_libraries(xscript_xgraph_tests PRIVATE XScript::Compiler)
+      target_compile_definitions(
+        xscript_xgraph_tests PRIVATE XSCRIPT_TEST_COMPILER
+      )
+      set(xgraph_arguments "${CMAKE_CXX_COMPILER}"
+                           "${CMAKE_CURRENT_SOURCE_DIR}/include"
+      )
+    endif()
+    add_test(NAME xgraph COMMAND xscript_xgraph_tests ${xgraph_arguments}
+             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+  endif()
+endif()
+
 option(XSCRIPT_WITH_DATETIME "Enable the DateTime reference data adapter" OFF)
 if(XSCRIPT_WITH_DATETIME)
   if(NOT TARGET DateTime::DateTime)

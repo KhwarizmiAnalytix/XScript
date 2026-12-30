@@ -14,6 +14,7 @@
   sensitivities for the deterministic methods.
 - A correlated multi-asset reference model (`xscript/joint.h`), a trinomial
   lattice provider and adjoint Monte Carlo sensitivities for continuous payoffs.
+- An optional `XScript::XGraph` adapter for incremental revaluation.
 - An XBench suite comparing C++, compiled and Python values.
 - Persisted trade records with replay (`xscript/record.h`).
 - Optional `XScript::Market` fixing adapter and a Python binding built with

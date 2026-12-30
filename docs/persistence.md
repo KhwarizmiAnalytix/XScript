@@ -28,6 +28,20 @@ With `-DXSCRIPT_WITH_MARKET=ON`, target `XScript::Market` and
 `market::fixing_series`. You map each observable to a series. Nothing is carried
 forward over a missing date.
 
+## XGraph
+
+With `-DXSCRIPT_WITH_XGRAPH=ON`, target `XScript::XGraph` and
+[`xscript/xgraph.h`](../include/xscript/xgraph.h) make a contract's residual and
+its price into nodes of an
+[XGraph](https://github.com/KhwarizmiAnalytix/XGraph) application graph. XGraph
+decides what to recompute; no expression of a contract becomes a node. The
+[test](../Testing/Cxx/TestXGraph.cpp) shows that a EUR quote rebuilds only the
+EUR model and price, reuses the compiled kernel and leaves USD results in place.
+
+On macOS, use XGraph `7a491cb` or later. Earlier revisions link the shared library
+against Homebrew's `libc++`, so an XScript diagnostic thrown inside a node
+arrives as "unknown exception".
+
 ## Python
 
 [`Python/`](../Python) is a standalone project that
