@@ -85,7 +85,19 @@ public:
             return;
         }
         char c = source_[pos_++];
-        if (letter(c))
+        if (c == '"')
+        {
+            while (pos_ < source_.size() && peek() != '"' && peek() != '\n')
+            {
+                ++pos_;
+            }
+            if (peek() != '"')
+            {
+                fail("unterminated string");
+            }
+            ++pos_;
+        }
+        else if (letter(c))
         {
             while (letter(peek()) || digit(peek()))
             {
@@ -305,7 +317,9 @@ private:
             {"RateIndex", kind::RATE_INDEX},
             {"CmsRate", kind::CMS_RATE},
             {"External", kind::EXTERNAL},
-            {"Calendar", kind::CALENDAR}};
+            {"Calendar", kind::CALENDAR},
+            {"BusinessDayConvention", kind::BUSINESS_DAY_CONVENTION},
+            {"DayCount", kind::DAY_COUNT}};
         const auto found = std::ranges::find(names, lex_.word(), [](auto& x) { return x.first; });
         // Version 1 knows the first four.
         if (found == std::end(names) || (result_.language_ == 1 && found - std::begin(names) >= 4))
@@ -436,6 +450,9 @@ private:
             "dates",
             "periodic",
             "business_days",
+            "adjust",
+            "year_fraction",
+            "period_start",
             "exercise"};
         if (result_.language_ > 1 && std::ranges::find(reserved_2, name) != std::end(reserved_2))
         {
@@ -480,6 +497,24 @@ private:
         {
             return lagged();
         }
+        if (accept("adjust"))
+        {
+            return adjusted();
+        }
+        if (word == "period_start")
+        {
+            if (!in_event_)
+            {
+                lex_.fail("period_start is only known inside an event block");
+            }
+            if (event_date_ && !period_start_)
+            {
+                lex_.fail("this event has no previous date");
+            }
+            lex_.next();
+            return period_start_ ? std::pair{*period_start_, std::string{}}
+                                 : std::pair{day::min(), std::string("?")};
+        }
         if (declared_as(word, kind::DATE))
         {
             lex_.next();
@@ -492,7 +527,8 @@ private:
     bool starts_date() const
     {
         const auto word = lex_.word();
-        return word == "event_date" || word == "lag" ||
+        return word == "event_date" || word == "lag" || word == "adjust" ||
+               word == "period_start" ||
                (word.size() == 10 && word[4] == '-' && digit(word.front())) ||
                declared_as(std::string(word), kind::DATE);
     }
@@ -515,16 +551,89 @@ private:
         {
             return {day::min(), "?"};
         }
-        return {calendars().shift(calendar, from, static_cast<int>(count)), {}};
+        return {ask([&] { return calendars().shift(calendar, from, static_cast<int>(count)); }), {}};
     }
+    std::pair<day, std::string> adjusted()
+    {
+        result_.dynamic_ = true;
+        expect("(");
+        auto [from, ref] = date_value();
+        expect(",");
+        const auto rule = name_string(kind::BUSINESS_DAY_CONVENTION, "a business day convention");
+        expect(")");
+        if (bound_ == nullptr || !ref.empty())
+        {
+            return {day::min(), "?"};
+        }
+        return {ask([&] { return calendars().adjust(rule, from); }), {}};
+    }
+    // year_fraction(start, end, day_count): settled by bind, as a constant.
+    node_id year_fraction(const std::string& location, ir::source_span span)
+    {
+        result_.dynamic_ = true;
+        expect("(");
+        const auto [start, start_ref] = date_value();
+        expect(",");
+        const auto [end, end_ref] = date_value();
+        expect(",");
+        const auto day_count = name_string(kind::DAY_COUNT, "a day count");
+        expect(")");
+        double value = 0;
+        if (bound_ != nullptr && start_ref.empty() && end_ref.empty())
+        {
+            value = ask([&] { return calendars().year_fraction(day_count, start, end); });
+            if (!std::isfinite(value))
+            {
+                lex_.fail("year fraction is not finite");
+            }
+        }
+        return constant(value_type::number, location, {}, value, span);
+    }
+    bool quoted() const { return lex_.word().starts_with('"'); }
+    // A quoted string, or a parameter of the given type that supplies one.
+    std::string name_string(kind type, const char* expected)
+    {
+        if (quoted())
+        {
+            auto text = std::string(lex_.word().substr(1, lex_.word().size() - 2));
+            lex_.next();
+            return text;
+        }
+        const auto name = std::string(lex_.word());
+        if (!declared_as(name, type))
+        {
+            lex_.fail(std::string("expected ") + expected + " string or parameter");
+        }
+        lex_.next();
+        return bound_ != nullptr ? bound_->inputs_.at(name) : name;
+    }
+    // A quoted string, a parameter, or a bare calendar name.
     std::string calendar_name()
     {
+        if (quoted())
+        {
+            return name_string(kind::CALENDAR, "a calendar");
+        }
         auto name = reference("a calendar");
-        if (declared_as(name, kind::CALENDAR) && bound_ != nullptr)
+        if ((declared_as(name, kind::CALENDAR) ||
+                declared_as(name, kind::BUSINESS_DAY_CONVENTION)) &&
+            bound_ != nullptr)
         {
             return bound_->inputs_.at(name);
         }
         return name;
+    }
+    // Reports what the reference data refuses at the script position.
+    template <class Question> auto ask(Question question) const -> decltype(question())
+    {
+        try
+        {
+            return question();
+        }
+        catch (const diagnostic& e)
+        {
+            lex_.fail(e.what());
+        }
     }
     const reference_data& calendars() const
     {
@@ -571,20 +680,18 @@ private:
     {
         swap_terms swap;
         expect("(");
-        expect("\"");
-        auto start = lex_.offset();
-        while (!lex_.word().empty() && lex_.word() != "\"")
+        if (!quoted())
         {
-            lex_.next();
+            lex_.fail("expected a quoted swap convention");
         }
-        swap.convention_ = lex_.slice(start);
+        swap.convention_ = std::string(lex_.word().substr(1, lex_.word().size() - 2));
         if (swap.convention_.empty() ||
             swap.convention_.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") !=
                 std::string::npos)
         {
             lex_.fail("invalid swap convention");
         }
-        expect("\"");
+        lex_.next();
         auto field = [&](std::string_view name)
         {
             expect(",");
@@ -903,6 +1010,10 @@ private:
         {
             return constant(value_type::boolean, loc, {}, 0, span);
         }
+        if (result_.language_ > 1 && accept("year_fraction"))
+        {
+            return year_fraction(loc, span);
+        }
         if (result_.language_ > 1 && starts_date())
         {
             return date_comparison(loc, span);
@@ -1147,11 +1258,17 @@ private:
         }
     }
     // Version 2: state, schedules and events.
+    struct schedule
+    {
+        std::vector<day>   dates_;    // empty until bind
+        std::optional<day> opening_;  // start of the first periodic period
+    };
     struct block
     {
-        std::string      label_;
-        std::vector<day> dates_;  // empty until bind
-        lexer            start_;
+        std::string        label_;
+        std::vector<day>   dates_;  // empty until bind
+        std::optional<day> opening_;
+        lexer              start_;
     };
     void declarations()
     {
@@ -1256,7 +1373,8 @@ private:
         result_.dynamic_ = true;
         auto name        = new_name();
         expect("=");
-        std::vector<day> dates;
+        std::vector<day>   dates;
+        std::optional<day> opening;
         if (accept("dates"))
         {
             expect("(");
@@ -1305,8 +1423,19 @@ private:
                 {
                     lex_.fail("a schedule runs forward for at most 100 years");
                 }
-                dates = periodic ? calendars().periodic(calendar, start, end, period)
-                                 : calendars().business_days(calendar, start, end);
+                dates = ask(
+                    [&]
+                    {
+                        return periodic ? calendars().periodic(calendar, start, end, period)
+                                        : calendars().business_days(calendar, start, end);
+                    });
+                if (periodic)
+                {
+                    // Under a convention the first period opens on an adjusted date too.
+                    opening = calendar.find(',') == std::string::npos
+                                  ? start
+                                  : ask([&] { return calendars().adjust(calendar, start); });
+                }
                 if (std::ranges::adjacent_find(dates, std::greater_equal{}) != dates.end())
                 {
                     lex_.fail("reference data returned dates out of order");
@@ -1317,17 +1446,19 @@ private:
         {
             lex_.fail("a schedule needs between 1 and 10000 dates");
         }
-        schedules_.emplace(name, std::move(dates));
+        schedules_.emplace(name, schedule{std::move(dates), opening});
     }
     // Record the block and skip it. It is parsed once per date, in date order.
     void event_block()
     {
         ensure_alive();
         std::string      label(lex_.word());
-        std::vector<day> dates;
+        std::vector<day>   dates;
+        std::optional<day> opening;
         if (auto found = schedules_.find(label); found != schedules_.end())
         {
-            dates = found->second;
+            dates   = found->second.dates_;
+            opening = found->second.opening_;
             lex_.next();
         }
         else
@@ -1339,7 +1470,7 @@ private:
             }
         }
         expect("{");
-        blocks_.push_back({std::move(label), std::move(dates), lex_});
+        blocks_.push_back({std::move(label), std::move(dates), opening, lex_});
         while (lex_.word() != "}")
         {
             if (lex_.word().empty() || lex_.word() == "{")
@@ -1388,7 +1519,10 @@ private:
     }
     void run_event(const block& source, day date, std::uint32_t occurrence)
     {
-        lex_              = source.start_;
+        lex_          = source.start_;
+        period_start_ = bound_ != nullptr && occurrence > 1
+                            ? std::optional{source.dates_[occurrence - 2]}
+                            : source.opening_;
         in_event_         = true;
         event_date_       = bound_ != nullptr ? std::optional{date} : std::nullopt;
         occurrence_       = occurrence;
@@ -1572,11 +1706,12 @@ private:
 
     const booking*                          bound_;
     std::map<std::string, std::size_t>      state_names_;
-    std::map<std::string, std::vector<day>> schedules_;
+    std::map<std::string, schedule>         schedules_;
     std::vector<block>                      blocks_;
     std::map<std::size_t, std::uint32_t>    clauses_;  // pay offset to number
     std::vector<node_id>                    current_;  // state values
     std::optional<day>                      event_date_;
+    std::optional<day>                      period_start_;
     bool                                    in_event_     = false;
     node_id                                 alive_before_ = 0;
     std::uint32_t                           occurrence_   = 0;

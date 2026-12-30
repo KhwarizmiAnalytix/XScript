@@ -80,6 +80,13 @@ cc_test(
 )
 
 cc_test(
+    name = "consistency",
+    size = "small",
+    srcs = ["Testing/Cxx/TestConsistency.cpp", "Testing/Cxx/TestSupport.h"],
+    deps = [":XScript", ":pricing"],
+)
+
+cc_test(
     name = "backward",
     size = "small",
     srcs = ["Testing/Cxx/TestBackward.cpp", "Testing/Cxx/TestSupport.h"],

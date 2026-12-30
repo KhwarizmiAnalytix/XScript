@@ -702,6 +702,10 @@ std::string emit_cuda(const executable& program)
 
 void path_batch::set(std::size_t slot, std::size_t path, double value)
 {
+    if (path >= paths_ || slot >= values_.size() / paths_ || slot >= present_.size() / paths_)
+    {
+        throw diagnostic("invalid batch coordinates");
+    }
     const auto at   = slot * paths_ + path;
     values_.at(at)  = value;
     present_.at(at) = 1;

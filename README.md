@@ -37,6 +37,34 @@ The first fixing triggers early redemption. The cash is due two days later.
 pending #1 2028-01-07 A -> B EUR 1080
 ```
 
+`explain` takes the same arguments as `advance` and shows, for each payment, the
+conditions tested, the fixings read and, for contracts with events, the state
+before and after. `compare OLD NEW` binds two templates with the same terms and
+history and reports the first condition that differs, the changed payments and
+the changed future inputs. It covers that history only, and calls a match
+uncertain when several payments share a date, parties and currency. The command
+line has no calendars of its own. In a build with `-DXSCRIPT_WITH_DATETIME=ON`,
+`--calendar NAME=FILE` loads one from holiday rules, such as
+[EUTA](Examples/EUTA.holidays), for the years 1970 to 2199. `book` then prints the
+trade record:
+
+```bash
+build/xscript book Examples/AutocallNote.trade --calendar EUTA=Examples/EUTA.holidays \
+    --id T1 issuer=A holder=B index=SX5E "notional=EUR 1000000" coupon=0.08 \
+    start=2028-01-14 maturity=2029-01-14 roll=MODFOLLOWING,EUTA \
+    pay_lag=2BD,EUTA day_count=ACT/360 > T1.record
+build/xscript open T1.record
+```
+
+`open` rebuilds the trade from the record and shows its terms and outstanding
+payments. It needs no calendar, because the record holds what the calendar
+answered at booking.
+
+```bash
+build/xscript compare Examples/TwoDateNote.trade revised.trade issuer=A holder=B \
+    index=X initial=100 --through 2029-01-09 X@2028-01-05=95 X@2029-01-05=60
+```
+
 For a path that survives to the second fixing, run
 
 ```sh

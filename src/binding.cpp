@@ -130,9 +130,12 @@ void check_value(const std::string& name,
         parse_date(text);
         break;
     case kind::CALENDAR:
-        if (!valid_id(text))
+    case kind::BUSINESS_DAY_CONVENTION:
+    case kind::DAY_COUNT:
+        // The reference data that reads the name validates it.
+        if (text.size() > 128 || text.find_first_of("\"\n") != std::string::npos)
         {
-            invalid("a calendar name");
+            invalid("a calendar, convention or day count name");
         }
         break;
     case kind::TENOR:

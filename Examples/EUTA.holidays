@@ -1,0 +1,8 @@
+# EUTA: the euro payment (TARGET) closing days, one rule per line, read by
+# DateTime's calendar_generator. These rules apply from 2002.
+FIXED 01-01      # New Year's Day
+EASTER -2        # Good Friday
+EASTER 1         # Easter Monday
+FIXED 05-01      # Labour Day
+FIXED 12-25      # Christmas Day
+FIXED 12-26      # 26 December

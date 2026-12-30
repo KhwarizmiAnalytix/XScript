@@ -24,6 +24,13 @@ MARKET = ("SX5E", "EUR", "2027-01-05", 100.0, 0.02, 0.01, 0.2)
 value = xs.price_black_scholes(call, PARTIES, *MARKET)
 assert abs(value["EUR"] - 8.34940577) < 1e-8, value
 
+# A stored booking is priced for what it still owes.
+open_call = xs.book("T-3", call, PARTIES)
+values, errors, how = xs.price_record_black_scholes(open_call, *MARKET, "B")
+assert abs(values["EUR"] - value["EUR"]) < 1e-12, values
+assert how["method"] == "closed_form" and how["valuation_date"] == "2027-01-05", how
+assert how["perspective"] == "B" and how["model"], how
+
 try:
     xs.book("T-2", "not a contract", {})
 except RuntimeError:

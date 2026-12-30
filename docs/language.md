@@ -183,12 +183,49 @@ parameter, or a calendar name, names the calendar.
 |---|---|
 | `dates(d1, d2, ...)` | the listed dates, increasing |
 | `business_days(start, end, calendar)` | every business day, both ends included |
-| `periodic(start, end, tenor, calendar)` | adjusted period ends after `start` |
+| `periodic(start, end, tenor, rule)` | adjusted period ends after `start`; a rule that is only a calendar means modified following |
 
 `on` takes a schedule or a single date. `event_date` is the date of the current
 event, and `observe(x)` in a block fixes on it. `lag(date, n, calendar)` moves a
 date by `n` business days. Dates can be compared, which `bind` settles.
 `if c then a else b` chooses a value.
+
+### Business day conventions and day counts
+
+```text
+schedule quarterly = periodic(start, maturity, 3M, "MODFOLLOWING,EUTA")
+on quarterly {
+    let accrual = year_fraction(period_start, event_date, "ACT/360")
+    pay issuer -> holder on adjust(event_date, "2BD,EUTA")
+        amount notional * coupon * accrual
+}
+```
+
+| Form | Meaning |
+|---|---|
+| `adjust(date, rule)` | the date moved by a business day convention or lag |
+| `year_fraction(start, end, day_count)` | a number, fixed at booking |
+| `period_start` | the previous date of the event's schedule, or the start of `periodic` for the first |
+
+Each string can instead be a `BusinessDayConvention`, `DayCount` or `Calendar`
+parameter. XScript passes it to the `reference_data`; with DateTime it is read by
+`business_day_convention::from_string`, `day_count_fraction::from_string` and
+`calendar::from_string`, for example `"FOLLOWING,GBLO+USNY"`, `"NONE"`,
+`"-2BD,EUTA"`, `"2BD,EUTA&FOLLOWING,USNY"`, `"30/360"` or `"BUS/252,BRBD"`. A
+wrong name is reported by `bind`, not by `parse`.
+
+- A lag is written without `+`: `"2BD,EUTA"`. `"0BD,EUTA"` leaves a holiday
+  where it is, unlike `lag(date, 0, calendar)`, which moves to the next business
+  day.
+- For the first period, `period_start` is `start` adjusted by the schedule's
+  convention, or `start` as given if the rule is only a calendar. It is an error
+  for the first date of `dates` or `business_days`, and for a single date.
+- Periods run between adjusted dates. Accrual on unadjusted dates, stubs and
+  `ACT/ACT ICMA` are not supported.
+- A schedule keeps the dates whose unadjusted value is at or before `end`. Where
+  `end` can be a holiday, compare with and act on `adjust(end, rule)`, as
+  [AutocallNote](../Examples/AutocallNote.trade) does.
+- `adjust`, `year_fraction` and `period_start` are reserved words.
 
 ### Calendars
 
@@ -196,7 +233,9 @@ XScript holds no calendars. Pass a `reference_data` to `bind`, such as
 `datetime_reference_data` from
 [`xscript/datetime.h`](../include/xscript/datetime.h)
 (`-DXSCRIPT_WITH_DATETIME=ON`, target `XScript::DateTime`). Only `dates(...)`
-schedules work without one. The command line tool has no calendars.
+schedules work without one. The command line tool loads them
+with `--calendar NAME=FILE` in a DateTime build, one rule per line as read by
+DateTime's `calendar_generator`.
 
 ## Language 2: exercise rights
 

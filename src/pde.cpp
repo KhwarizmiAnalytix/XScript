@@ -199,11 +199,22 @@ plan analyse(const problem& request)
     if (!contract.states_.empty())
     {
         std::vector<bool> scheduled(contract.payments_.size());
-        for (const auto& event : contract.events_)
+        // All same-date blocks see one level and one decision per party.
+        // Cut the state only at day boundaries. Intermediate state nodes
+        // still run in source order inside the combined operator.
+        for (std::size_t i = 0; i < contract.events_.size();)
         {
+            auto event = contract.events_[i++];
             if (contract.through_ && event.date_ <= *contract.through_)
             {
                 continue;
+            }
+            while (i < contract.events_.size() && contract.events_[i].date_ == event.date_)
+            {
+                const auto& next = contract.events_[i++];
+                event.after_     = next.after_;
+                event.payment_ids_.insert(
+                    event.payment_ids_.end(), next.payment_ids_.begin(), next.payment_ids_.end());
             }
             std::vector<std::size_t> own;
             for (auto id : event.payment_ids_)
@@ -367,26 +378,26 @@ public:
             // A trinomial tree fixes the spacing from the longest time step.
             const double spacing = process_.volatility_ * std::sqrt(3.0 / steps_per_year_);
             const double drift   = std::abs(process_.rate_ - process_.dividend_ -
-                                          0.5 * process_.volatility_ * process_.volatility_) *
-                                 t;
-            const double wide = (kDeviations * deviation + drift) / spacing;
+                                            0.5 * process_.volatility_ * process_.volatility_) *
+                                   t;
+            const double wide    = (kDeviations * deviation + drift) / spacing;
             if (wide > static_cast<double>(kMaxNodes) / 2)
             {
                 throw diagnostic("the lattice needs too many nodes");
             }
             const auto half = static_cast<std::size_t>(std::ceil(wide));
             mesh_           = {std::log(process_.spot_) - spacing * static_cast<double>(half),
-                          spacing,
-                          2 * half + 1};
+                spacing,
+                2 * half + 1};
         }
         else if (deviation > 0)
         {
             const double drift = std::abs(process_.rate_ - process_.dividend_ -
                                           0.5 * process_.volatility_ * process_.volatility_) *
                                  t;
-            const double half = kDeviations * deviation + drift;
-            const auto   size = static_cast<std::size_t>(points) | 1U;  // spot on a node
-            mesh_             = {
+            const double half  = kDeviations * deviation + drift;
+            const auto   size  = static_cast<std::size_t>(points) | 1U;  // spot on a node
+            mesh_              = {
                 std::log(process_.spot_) - half, 2 * half / static_cast<double>(size - 1), size};
         }
         else
@@ -461,11 +472,14 @@ private:
         return std::move(space.results_);
     }
 
-    std::vector<double> samples() const
+    std::vector<double> samples(day date) const
     {
         if (mesh_.size_ == 1)
         {
-            return {std::exp(mesh_.lower_)};
+            const double t = years(request_.model_.valuation_date(), date);
+            return {plan_.underlying_
+                        ? process_.spot_ * std::exp((process_.rate_ - process_.dividend_) * t)
+                        : 1.0};
         }
         std::vector<double> result;
         result.reserve(mesh_.size_ * kSubPoints);
@@ -496,10 +510,13 @@ private:
     // Forward pass: the states reachable before each step.
     void enumerate()
     {
-        const auto levels = samples();
+        const auto grid_levels =
+            mesh_.size_ > 1 ? samples(request_.model_.valuation_date()) : std::vector<double>{};
         states_.assign(1, {plan_.initial_});
         for (const auto& item : plan_.steps_)
         {
+            const auto  forward = mesh_.size_ == 1 ? samples(item.date_) : std::vector<double>{};
+            const auto& levels  = mesh_.size_ == 1 ? forward : grid_levels;
             std::map<regime, std::size_t>                      found;
             std::vector<regime>                                after;
             std::vector<std::vector<std::vector<std::size_t>>> table;
@@ -538,11 +555,13 @@ private:
         std::size_t index, const std::vector<std::vector<double>>& after) const
     {
         const auto& item   = plan_.steps_[index];
-        const auto  levels = samples();
+        const auto  levels = samples(item.date_);
         const auto  width  = levels.size() / mesh_.size_;
         // Cash is discounted from its payment date back to the step.
         std::vector<double> weight;
-        const double        here = discount(item.payments_, item.date_);
+        // A deterministic path has no diffusion rollback. Compare every
+        // choice in today's money, using the supplied discount curve directly.
+        const double here = mesh_.size_ == 1 ? 1.0 : discount(item.payments_, item.date_);
         for (auto k : item.payments_)
         {
             const auto& paid = request_.contract_.payments_[k].payment_;
@@ -599,16 +618,8 @@ private:
 
     void roll_back(std::vector<std::vector<double>>& values, double span) const
     {
-        if (span <= 0)
+        if (span <= 0 || mesh_.size_ == 1)
         {
-            return;
-        }
-        if (mesh_.size_ == 1)
-        {
-            for (auto& grid_values : values)
-            {
-                grid_values[0] *= std::exp(-process_.rate_ * span);
-            }
             return;
         }
         const auto steps =
@@ -734,13 +745,28 @@ public:
         double settled = 0;
         if (!layout.settled_.empty())
         {
-            exec::workspace space;
-            exec::run(request.program_, exec::make_batch(request.program_, 1), space);
+            // Do not execute unrelated stochastic outputs on a blank batch.
+            auto known = request.program_;
+            known.payments_.clear();
+            known.outputs_.clear();
             for (auto k : layout.settled_)
             {
-                const auto& paid = request.contract_.payments_[k].payment_;
-                settled += request.signs_[k] * space.results_.amounts_[k] *
-                           request.model_.discount(paid.currency_, paid.date_).value_or(0);
+                known.payments_.push_back(request.program_.payments_[k]);
+                known.outputs_.push_back(request.program_.outputs_[k]);
+            }
+            exec::workspace space;
+            exec::run(known, exec::make_batch(known, 1), space);
+            const auto status = space.results_.status_.front();
+            if (status.code_ != kernel::status_code::ok)
+            {
+                throw diagnostic(exec::describe(known, status));
+            }
+            for (std::size_t j = 0; j < layout.settled_.size(); ++j)
+            {
+                const auto  k    = layout.settled_[j];
+                const auto& paid = known.payments_[j];
+                settled += request.signs_[k] * space.results_.amounts_[j] *
+                           request.model_.discount(paid.currency_, paid.date_).value();
             }
         }
         // Twice, halving both steps, to show how far the grid has converged.

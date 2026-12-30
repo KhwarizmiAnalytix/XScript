@@ -4,7 +4,7 @@
 
 #include "xscript/black_scholes.h"
 
-/// Sensitivities by central bumps of the reference model, for deterministic
+/// Sensitivities by central bumps (forward near zero volatility), for deterministic
 /// methods only. Sampled methods are refused: bumping a discontinuous payoff
 /// estimated by simulation is not a validated estimator.
 namespace xscript::pricing

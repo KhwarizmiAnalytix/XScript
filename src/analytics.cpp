@@ -34,6 +34,7 @@ struct terminal
 {
     std::optional<std::size_t> slot_;
     lognormal                  law_{};
+    std::vector<std::size_t>   boundaries_;
 };
 
 struct decomposition
@@ -45,7 +46,13 @@ struct decomposition
 decomposition match(const problem& request)
 {
     decomposition result;
-    const auto&   contract = request.contract_;
+    const auto    backend = request.options_.backend_;
+    if (backend != compute_backend::automatic && backend != compute_backend::interpreter)
+    {
+        result.reasons_.emplace_back("analytical providers run on the interpreter only");
+        return result;
+    }
+    const auto& contract = request.contract_;
     if (!contract.states_.empty() || !contract.events_.empty())
     {
         result.reasons_.emplace_back("the contract has state or events");
@@ -76,6 +83,11 @@ decomposition match(const problem& request)
             }
             seen[id]         = true;
             const auto& node = contract.nodes_[id];
+            if (node.type_ == ir::value_type::boolean || node.op_ == op::maximum ||
+                node.op_ == op::minimum || node.op_ == op::absolute || node.op_ == op::clamp)
+            {
+                found.boundaries_.push_back(id);
+            }
             if (node.slot_ && !contract.slots_[*node.slot_].known_)
             {
                 if (found.slot_ && *found.slot_ != *node.slot_)
@@ -311,6 +323,47 @@ curve operate(op operation, std::span<const curve* const> operands)
         });
 }
 
+curve linearize(
+    const ir::contract_ir& contract, const ir::node& node, const std::vector<curve>& nodes)
+{
+    if (node.op_ == op::constant || node.op_ == op::input)
+    {
+        return flat(node.value_);
+    }
+    else if (node.op_ == op::observe)
+    {
+        const auto& slot = contract.slots_[node.slot_.value_or(0)];
+        return slot.known_ ? flat(*slot.known_) : curve{{0, 0, 1}};
+    }
+    else
+    {
+        std::vector<const curve*> operands;
+        operands.reserve(node.operands_.size());
+        for (auto id : node.operands_)
+        {
+            operands.push_back(&nodes[id]);
+        }
+        // clamp is max(low, min(x, high)).
+        if (node.op_ == op::clamp)
+        {
+            auto bound = [](const curve& f) { return f.size() == 1 && f[0].slope_ == 0; };
+            if (!bound(*operands[1]) || !bound(*operands[2]) ||
+                operands[1]->front().intercept_ > operands[2]->front().intercept_)
+            {
+                throw nonlinear{"clamp needs constant bounds in order"};
+            }
+            const curve* first[]  = {operands[0], operands[2]};
+            const curve  capped   = operate(op::minimum, first);
+            const curve* second[] = {operands[1], &capped};
+            return operate(op::maximum, second);
+        }
+        else
+        {
+            return operate(node.op_, operands);
+        }
+    }
+}
+
 // The amount of each payment as a function of the observation, zero where it is
 // not paid.
 std::vector<curve> payoffs(const problem& request)
@@ -320,44 +373,8 @@ std::vector<curve> payoffs(const problem& request)
     nodes.reserve(contract.nodes_.size());
     for (const auto& node : contract.nodes_)
     {
-        if (node.op_ == op::constant || node.op_ == op::input)
-        {
-            nodes.push_back(flat(node.value_));
-        }
-        else if (node.op_ == op::observe)
-        {
-            const auto& slot = contract.slots_[node.slot_.value_or(0)];
-            nodes.push_back(slot.known_ ? flat(*slot.known_) : curve{{0, 0, 1}});
-        }
-        else
-        {
-            std::vector<const curve*> operands;
-            operands.reserve(node.operands_.size());
-            for (auto id : node.operands_)
-            {
-                operands.push_back(&nodes[id]);
-            }
-            // clamp is max(low, min(x, high)).
-            if (node.op_ == op::clamp)
-            {
-                auto bound = [](const curve& f) { return f.size() == 1 && f[0].slope_ == 0; };
-                if (!bound(*operands[1]) || !bound(*operands[2]) ||
-                    operands[1]->front().intercept_ > operands[2]->front().intercept_)
-                {
-                    throw nonlinear{"clamp needs constant bounds in order"};
-                }
-                const curve* first[]  = {operands[0], operands[2]};
-                const curve  capped   = operate(op::minimum, first);
-                const curve* second[] = {operands[1], &capped};
-                nodes.push_back(operate(op::maximum, second));
-            }
-            else
-            {
-                nodes.push_back(operate(node.op_, operands));
-            }
-        }
+        nodes.push_back(linearize(contract, node, nodes));
     }
-
     std::vector<curve> result;
     for (const auto& rule : contract.payments_)
     {
@@ -489,6 +506,32 @@ public:
     }
 };
 
+// Locate discontinuities independently of the size and shape of the payout.
+// An empty curve marks a nonlinear subtree. Its siblings can still supply
+// exact breakpoints, e.g. a linear range test guarding a quadratic payment.
+std::vector<curve> partitions(const ir::contract_ir& contract)
+{
+    std::vector<curve> nodes;
+    nodes.reserve(contract.nodes_.size());
+    for (const auto& node : contract.nodes_)
+    {
+        if (std::ranges::any_of(node.operands_, [&](auto i) { return nodes[i].empty(); }))
+        {
+            nodes.emplace_back();
+            continue;
+        }
+        try
+        {
+            nodes.push_back(linearize(contract, node, nodes));
+        }
+        catch (const nonlinear&)
+        {
+            nodes.emplace_back();
+        }
+    }
+    return nodes;
+}
+
 class quadrature final : public provider
 {
 public:
@@ -498,6 +541,21 @@ public:
     std::vector<std::string> unsupported(const problem& request) const override
     {
         auto found = match(request);
+        if (found.reasons_.empty())
+        {
+            const auto pieces = partitions(request.contract_);
+            for (const auto& payment : found.payments_)
+            {
+                for (auto id : payment.boundaries_)
+                {
+                    if (!certain(payment) && pieces[id].empty() &&
+                        request.contract_.nodes_[id].type_ == ir::value_type::boolean)
+                    {
+                        return {"quadrature cannot locate a nonlinear decision boundary"};
+                    }
+                }
+            }
+        }
         if (!(request.options_.tolerance_ > 0))
         {
             found.reasons_.emplace_back("the tolerance must be positive");
@@ -507,12 +565,13 @@ public:
 
     pricing_result price(const problem& request) const override
     {
-        const auto     found = match(request);
+        const auto     found  = match(request);
+        const auto     pieces = partitions(request.contract_);
         pricing_result result;
         for (std::size_t k = 0; k < found.payments_.size(); ++k)
         {
             const auto& currency = request.program_.payments_[k].currency_;
-            const auto  item     = integrate(request, k, found.payments_[k]);
+            const auto  item     = integrate(request, k, found.payments_[k], pieces);
             result.values_[currency] += factor(request, k) * item.value_;
             result.errors_[currency] += std::abs(factor(request, k)) * item.change_;
             result.samples_ += item.points_;
@@ -538,8 +597,12 @@ private:
         bool        converged_ = true;
     };
 
-    // Composite Simpson on the normal variable, refined until stable.
-    static integral integrate(const problem& request, std::size_t k, const terminal& found)
+    // Two-point Gauss integration uses interior points only, so a jump at an
+    // endpoint never contributes mass to either adjacent interval.
+    static integral integrate(const problem& request,
+        std::size_t                          k,
+        const terminal&                      found,
+        const std::vector<curve>&            pieces)
     {
         integral result;
         if (certain(found))
@@ -548,24 +611,48 @@ private:
             return result;
         }
         constexpr double      kWidth = 10;
-        constexpr std::size_t kFirst = 512;
-        constexpr std::size_t kLast  = std::size_t{1} << 18U;
+        constexpr std::size_t kFirst = 256;
+        constexpr std::size_t kLast  = std::size_t{1} << 17U;
+        const double          v      = found.law_.deviation_;
+        std::vector<double>   cuts{-kWidth, kWidth};
+        for (auto id : found.boundaries_)
+        {
+            for (const auto& piece : pieces[id])
+            {
+                if (piece.lower_ <= 0)
+                    continue;
+                const double z = std::log(piece.lower_ / found.law_.forward_) / v + 0.5 * v;
+                if (z > -kWidth && z < kWidth)
+                    cuts.push_back(z);
+            }
+        }
+        std::ranges::sort(cuts);
+        cuts.erase(std::ranges::unique(cuts).begin(), cuts.end());
         std::optional<double> previous;
         for (std::size_t intervals = kFirst;; intervals *= 2)
         {
-            const double        step = 2 * kWidth / static_cast<double>(intervals);
-            const double        v    = found.law_.deviation_;
             std::vector<double> points;
             std::vector<double> weights;
-            points.reserve(intervals + 1);
-            weights.reserve(intervals + 1);
-            for (std::size_t i = 0; i <= intervals; ++i)
+            points.reserve(2 * intervals);
+            weights.reserve(2 * intervals);
+            for (std::size_t i = 1; i < cuts.size(); ++i)
             {
-                const double z = -kWidth + step * static_cast<double>(i);
-                points.push_back(found.law_.forward_ * std::exp(v * z - 0.5 * v * v));
-                const double simpson = i == 0 || i == intervals ? 1 : (i % 2 == 1 ? 4 : 2);
-                weights.push_back(
-                    simpson * step / 3 * std::exp(-0.5 * z * z) / std::sqrt(2 * std::numbers::pi));
+                const double width = cuts[i] - cuts[i - 1];
+                const auto   count = std::max<std::size_t>(1,
+                    static_cast<std::size_t>(
+                        std::ceil(width * static_cast<double>(intervals) / (2 * kWidth))));
+                const double half  = width / (2 * static_cast<double>(count));
+                for (std::size_t j = 0; j < count; ++j)
+                {
+                    const double centre = cuts[i - 1] + (2 * static_cast<double>(j) + 1) * half;
+                    for (double z :
+                        {centre - half / std::numbers::sqrt3, centre + half / std::numbers::sqrt3})
+                    {
+                        points.push_back(found.law_.forward_ * std::exp(v * z - 0.5 * v * v));
+                        weights.push_back(
+                            half * std::exp(-0.5 * z * z) / std::sqrt(2 * std::numbers::pi));
+                    }
+                }
             }
             const auto amounts = evaluate_at(request, k, found, points);
             double     total   = 0;

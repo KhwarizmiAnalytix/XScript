@@ -184,11 +184,12 @@ struct policy
     double                high_   = -1;
     bool                  exercises(double level, bool minimise) const
     {
-        if (!(level >= low_ && level <= high_))
+        if (high_ < low_)
         {
             return false;
         }
-        const double z    = (std::log(level) - centre_) / scale_;
+        // Outside the training range use the closest fitted decision.
+        const double z    = (std::log(std::clamp(level, low_, high_)) - centre_) / scale_;
         const double gain = weights_[0] + z * (weights_[1] + z * (weights_[2] + z * weights_[3]));
         return minimise ? gain < 0 : gain > 0;
     }
@@ -360,12 +361,10 @@ public:
                 gains.reserve(size);
                 for (std::size_t p = 0; p < size; ++p)
                 {
-                    // Only paths on which exercising is worth something.
-                    if (taken[p] != 0)
-                    {
-                        levels.push_back(drawn.market_.values_[rights[k].level_ * size + p]);
-                        gains.push_back(taken[p] - held[p]);
-                    }
+                    // Exercising for zero can avoid a liability. Fit the signed
+                    // difference on all paths, including zero redemption.
+                    levels.push_back(drawn.market_.values_[rights[k].level_ * size + p]);
+                    gains.push_back(taken[p] - held[p]);
                 }
                 rules[k] = fit(levels, gains);
             }

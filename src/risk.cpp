@@ -42,17 +42,19 @@ sensitivities black_scholes_risk(const planner& pricing,
     result.delta_     = (up - down) / (2 * ds);
     result.gamma_     = (up - 2 * result.value_ + down) / (ds * ds);
 
-    const double dv = 1e-3;
-    if (inputs.volatility_ >= dv)
-    {
-        result.vega_ = (with(&black_scholes_inputs::volatility_, inputs.volatility_ + dv) -
-                           with(&black_scholes_inputs::volatility_, inputs.volatility_ - dv)) /
-                       (2 * dv);
-    }
+    // At the boundary use a second-order forward difference. Keep the
+    // volatility step large enough to avoid cancellation as sigma tends to 0.
+    const double dv     = inputs.volatility_ < 1e-3 ? 1e-4 : 1e-3;
+    auto         at_vol = [&](double change)
+    { return with(&black_scholes_inputs::volatility_, inputs.volatility_ + change); };
+    result.vega_ =
+        inputs.volatility_ >= dv
+            ? (at_vol(dv) - at_vol(-dv)) / (2 * dv)
+            : (4 * (at_vol(dv) - result.value_) - (at_vol(2 * dv) - result.value_)) / (2 * dv);
     const double dr = 1e-4;
     result.rho_     = (with(&black_scholes_inputs::rate_, inputs.rate_ + dr) -
-                      with(&black_scholes_inputs::rate_, inputs.rate_ - dr)) /
-                  (2 * dr);
+                          with(&black_scholes_inputs::rate_, inputs.rate_ - dr)) /
+                      (2 * dr);
     return result;
 }
 }  // namespace xscript::pricing

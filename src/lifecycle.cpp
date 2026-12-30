@@ -332,6 +332,67 @@ void collect(const state& data, node_id root, std::set<node_id>& seen, std::set<
         pending.insert(pending.end(), node.args_, node.args_ + node.arity_);
     }
 }
+// The observations behind an evaluated node, following only the branches taken.
+// Every node reached here was visited, so this evaluates nothing new.
+void trace(const state&    data,
+    interpreter&           eval,
+    node_id                root,
+    std::set<node_id>&     seen,
+    std::set<observation>& reads)
+{
+    std::vector<node_id> pending{root};
+    while (!pending.empty())
+    {
+        const auto id = pending.back();
+        pending.pop_back();
+        if (!seen.insert(id).second)
+        {
+            continue;
+        }
+        const auto& node = data.code_->nodes_[id];
+        if (node.op_ == op::observe)
+        {
+            reads.insert(request(data, node));
+        }
+        else if (node.op_ == op::logical_and || node.op_ == op::logical_or || node.op_ == op::select)
+        {
+            pending.push_back(node.args_[0]);
+            const auto test = eval.value(node.args_[0]);
+            if (!test)
+            {
+                continue;
+            }
+            if (node.op_ == op::select)
+            {
+                pending.push_back(node.args_[*test != 0 ? 1 : 2]);
+            }
+            else if ((*test != 0) != (node.op_ == op::logical_or))
+            {
+                pending.push_back(node.args_[1]);
+            }
+        }
+        else
+        {
+            pending.insert(pending.end(), node.args_, node.args_ + node.arity_);
+        }
+    }
+}
+
+std::vector<traced_read> values(const state& data, const std::set<observation>& reads)
+{
+    std::vector<traced_read> result;
+    for (const auto& item : reads)
+    {
+        traced_read row{item, {}};
+        const auto  found = data.known_.find(item.key_);
+        if (item.available_ <= data.through_ && found != data.known_.end())
+        {
+            row.value_ = found->second;
+        }
+        result.push_back(std::move(row));
+    }
+    return result;
+}
 }  // namespace
 
 contract::contract(std::shared_ptr<const detail::state> data) : data_(std::move(data)) {}
@@ -470,6 +531,67 @@ advancement advance(const contract& trade, day through, const fixings& history)
         due.end(),
         [](const auto& a, const auto& b) { return a.payment_.date_ < b.payment_.date_; });
     return {std::move(due), contract(data), {eval.missing_.begin(), eval.missing_.end()}};
+}
+
+explanation explain(const contract& trade, day through, const fixings& history)
+{
+    check_cutoff(*trade.data_, through);
+    auto data      = *trade.data_;
+    data.through_  = through;
+    const auto& code = *data.code_;
+    published(data,
+        through,
+        history,
+        [&](const fixing_key& key, double value) { data.known_.try_emplace(key, value); });
+
+    explanation result;
+    interpreter eval(data);
+    for (const auto& item : data.active_)
+    {
+        traced_payment        row{item.payment_, item.location_, {}, {}, {}};
+        std::set<node_id>     seen;
+        std::set<observation> reads;
+        bool                  holds = true;
+        for (const auto& g : item.guards_)
+        {
+            const auto value = eval.value(g.test_);
+            trace(data, eval, g.test_, seen, reads);
+            row.conditions_.push_back(
+                {g.text_, g.expected_, value ? std::optional{*value != 0} : std::nullopt});
+            if (!value || (*value != 0) != g.expected_)
+            {
+                holds = false;
+                break;
+            }
+        }
+        if (holds)
+        {
+            row.amount_ = eval.value(item.amount_);
+            trace(data, eval, item.amount_, seen, reads);
+        }
+        row.reads_ = values(data, reads);
+        result.payments_.push_back(std::move(row));
+    }
+    for (const auto& item : code.events_)
+    {
+        if (item.date_ > through)
+        {
+            break;
+        }
+        traced_event          row{item.date_, item.label_, {}, {}};
+        std::set<node_id>     seen(item.before_.begin(), item.before_.end());
+        std::set<observation> reads;
+        for (std::size_t i = 0; i < code.states_.size(); ++i)
+        {
+            const auto before = eval.value(item.before_[i]);
+            const auto after  = eval.value(item.after_[i]);
+            trace(data, eval, item.after_[i], seen, reads);
+            row.states_.push_back({code.states_[i].name_, before, after});
+        }
+        row.reads_ = values(data, reads);
+        result.events_.push_back(std::move(row));
+    }
+    return result;
 }
 
 std::vector<fixing_conflict> find_conflicts(

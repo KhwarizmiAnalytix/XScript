@@ -20,6 +20,21 @@ none of these commits.
 | 8 Specialized and hybrid pricing | Committed, with limits below | Linear decomposition, approximation policy, control-variate hybrid, [joint model](../include/xscript/joint.h), [extension example](../Examples/Extension/SpecializedProvider.cpp) | Composable plan nodes, a calibrated rate model |
 | 9 Integration, risk, release | Partial | [Trade records](persistence.md), [risk and adjoint](pricing.md), Market adapter, XBind Python module, [XGraph adapter](persistence.md#xgraph), [XBench suite](../Testing/XBench), version 0.2.0 and [changelog](../CHANGELOG.md), CI jobs | GPU, a tagged release, a CI run |
 
+## Enhancement plan progress
+
+Uncommitted. See the [capability matrix](capability-matrix.md) for what was
+checked, on what, and the proposed pilot scope.
+
+| Items | State |
+|---|---|
+| XS01 to XS09 | The review cases are [regressions](../Testing/Cxx/TestConsistency.cpp) and pass |
+| XS10, XS22 | Record format 2 with `migrate_v1` |
+| XS11, XS12 | Matrix written and R2 qualified locally; scope and tolerances await approval |
+| XS13, XS14 | `explain` and `compare`; no calendars on the command line, and branches inside event state updates are not listed as conditions |
+| XS15, XS16 | Adapters, Python, XBench, macOS and Linux arm64 builds pass locally; CI not run |
+| XS17 | Not done: needs the team's current process and measured effort |
+| XS18 to XS21 | Not started; conditional on XS17 |
+
 ## Remaining plan
 
 In order. Each step is done when its evidence is in the repository.
@@ -53,6 +68,8 @@ In order. Each step is done when its evidence is in the repository.
 - Bump sensitivities are for the Black-Scholes reference model and
   deterministic methods.
 - Records have no publication vintage, settlement status or integrity check.
+  Format 2 detects a ledger that disagrees with its own terms, not a consistent
+  rewrite of both.
 - CI does not build the DateTime or Market adapters or the Python module.
 - The Bazel distribution does not include `XScript::Pricing`.
 - Lint over all files cannot find DateTime headers, so it fails on

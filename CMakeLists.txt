@@ -98,6 +98,10 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     add_test(NAME pricing COMMAND xscript_pricing_tests
              WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
+    add_executable(xscript_consistency_tests Testing/Cxx/TestConsistency.cpp)
+    xscript_apply_options(xscript_consistency_tests)
+    target_link_libraries(xscript_consistency_tests PRIVATE XScript::Pricing)
+    add_test(NAME consistency COMMAND xscript_consistency_tests)
     add_executable(xscript_backward_tests Testing/Cxx/TestBackward.cpp)
     xscript_apply_options(xscript_backward_tests)
     target_link_libraries(xscript_backward_tests PRIVATE XScript::Pricing)
@@ -153,7 +157,7 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     add_test(NAME contracts COMMAND xscript_tests
              WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
-    add_test(NAME cli COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:xscript_cli>
+    add_test(NAME cli COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:xscript_cli> -DOUT=${CMAKE_CURRENT_BINARY_DIR}
                               -P "${CMAKE_CURRENT_SOURCE_DIR}/Testing/cli.cmake"
              WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
@@ -313,6 +317,8 @@ if(XSCRIPT_WITH_DATETIME)
   add_library(XScript::DateTime ALIAS xscript_datetime)
   set_target_properties(xscript_datetime PROPERTIES EXPORT_NAME DateTime)
   target_link_libraries(xscript_datetime INTERFACE XScript DateTime::DateTime)
+  target_link_libraries(xscript_cli PRIVATE DateTime::DateTime)
+  target_compile_definitions(xscript_cli PRIVATE XSCRIPT_CLI_DATETIME)
   install(FILES include/xscript/datetime.h
           DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/xscript
   )
@@ -324,7 +330,14 @@ if(XSCRIPT_WITH_DATETIME)
     add_executable(xscript_datetime_tests Testing/Cxx/TestDateTime.cpp)
     xscript_apply_options(xscript_datetime_tests)
     target_link_libraries(xscript_datetime_tests PRIVATE XScript::DateTime)
-    add_test(NAME datetime COMMAND xscript_datetime_tests)
+    add_test(NAME datetime COMMAND xscript_datetime_tests
+             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+    add_test(NAME cli_calendar
+             COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:xscript_cli>
+                     -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P "${CMAKE_CURRENT_SOURCE_DIR}/Testing/cli_calendar.cmake"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
   endif()
 endif()
 

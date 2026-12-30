@@ -112,7 +112,7 @@ struct slot
     observable            observable_;
     day                   fixing_{};
     day                   available_{};
-    std::optional<double> known_;  ///< stored and published by the cutoff
+    std::optional<double> known_;  ///< stored for this key, even if this use publishes later
     fixing_key            key() const { return {observable_.key(), fixing_}; }
 };
 

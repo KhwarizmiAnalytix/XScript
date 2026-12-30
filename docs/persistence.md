@@ -13,11 +13,27 @@ std::string text = xscript::save(record);
 auto contract = xscript::open(xscript::load(text));    // no calendar needed
 ```
 
+- Every calendar, convention and day count answer is stored, so `open` needs no
+  calendar.
 - `advance` uses `advance_strict`. A corrected fixing is a conflict.
 - `open` replays the history and fails if the payments differ from the ledger.
-- The format is versioned (`trade_record::kFormat`, now 1). Unknown versions and
-  malformed text are rejected. The
-  [version 1 fixture](../Testing/Reference/record_v1.txt) must stay readable.
+- The format is versioned (`trade_record::kFormat`, now 2). Each emitted payment
+  keeps its ID, date, payer, receiver, currency and amount, and `open` checks all
+  of them against the replay. Unknown versions and malformed text are rejected.
+- A version 1 record, such as the
+  [fixture](../Testing/Reference/record_v1.txt), still loads, but cannot be
+  opened, advanced or saved until migrated. Its ledger has no payer, receiver or
+  currency, so take them from an independent system, such as the settlement one,
+  and not from replaying the record:
+
+  ```cpp
+  auto record   = xscript::load(old_text);
+  auto migrated = xscript::migrate_v1(record, confirmed);  // one cash_flow per emission
+  ```
+
+  Migration fails on a missing, extra or duplicate confirmation, on a different
+  date or amount, or if the replay does not give the confirmed payments. Keep
+  the original text. Format 2 text is not readable by 0.1 or earlier 0.2 builds.
 - A record says what was emitted, not what was settled. It is not tamper proof,
   and storing it atomically is the application's job.
 
@@ -46,7 +62,9 @@ arrives as "unknown exception".
 
 [`Python/`](../Python) is a standalone project that
 [XBind](https://github.com/KhwarizmiAnalytix/XBind) turns into a module with
-`book`, `advance` and `price_black_scholes`. The core does not depend on it.
+`book`, `advance`, `price_black_scholes` and `price_record_black_scholes`. The
+last one prices what a stored record still owes and returns values, errors and
+how they were obtained. A refusal raises `RuntimeError` with the reasons. The core does not depend on it.
 Install XScript, then from a copy of the directory:
 
 ```bash

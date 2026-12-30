@@ -1,0 +1,34 @@
+# One-year autocallable note. Calendar, business day convention and day count
+# are DateTime strings supplied as terms, such as roll="MODFOLLOWING,EUTA",
+# pay_lag="2BD,EUTA" and day_count="ACT/360".
+language 2
+trade AutocallNote(issuer: Party, holder: Party, index: Equity<EUR>,
+                   notional: Money<EUR>, coupon: Rate, start: Date, maturity: Date,
+                   roll: BusinessDayConvention, pay_lag: BusinessDayConvention,
+                   day_count: DayCount) {
+    let initial = observe(index, start)
+    schedule quarterly = periodic(start, maturity, 3M, roll)
+
+    on quarterly {
+        let level = observe(index) / initial
+        let accrual = year_fraction(period_start, event_date, day_count)
+
+        if level >= 0.70 then
+            pay issuer -> holder on adjust(event_date, pay_lag)
+                amount notional * coupon * accrual
+        end
+
+        # maturity may be a holiday, so compare with its adjusted date.
+        if event_date < adjust(maturity, roll) and level >= 1.0 then
+            pay issuer -> holder on adjust(event_date, pay_lag) amount notional
+            terminate
+        end
+    }
+
+    on adjust(maturity, roll) {
+        let level = observe(index) / initial
+        pay issuer -> holder on adjust(event_date, pay_lag)
+            amount notional * (if level < 0.60 then level else 1)
+        terminate
+    }
+}

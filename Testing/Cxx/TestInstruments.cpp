@@ -54,7 +54,7 @@ double pv(const instruments::ir::swap& trade)
     request_set requests(date);
     swap_pricer pricer(trade);
     auto        slots = pricer.accumulate({date, "A", {{eur, key}}}, requests);
-    precomputed cache;
+    pricing_values cache;
     precompute(environment, requests, cache);
     return pricer.price(slots, cache, swap_output::PV);
 }

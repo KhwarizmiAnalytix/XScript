@@ -13,27 +13,22 @@ namespace xscript
 /// calendar does not move the dates of the trade.
 struct calendar_answer
 {
-    char             query_ = 'b';  ///< b business days, p periodic, s shift
-    std::string      calendar_;
+    /// b business days, p periodic, s shift, a adjust, y year fraction
+    char             query_ = 'b';
+    std::string      calendar_;  ///< the calendar, rule or day count asked about
     day              start_{};
     day              end_{};
     std::string      tenor_;
     int              count_ = 0;
     std::vector<day> dates_;
+    double           value_ = 0;  ///< year fraction
     bool             operator==(const calendar_answer&) const = default;
-};
-
-struct emitted_payment
-{
-    std::size_t id_;
-    day         date_;
-    double      amount_;
-    bool        operator==(const emitted_payment&) const = default;
 };
 
 struct trade_record
 {
-    static constexpr int kFormat = 1;
+    static constexpr int kFormat = 2;
+    int                  format_ = kFormat;
 
     std::string                  booking_id_;
     std::string                  source_;
@@ -42,7 +37,7 @@ struct trade_record
     std::vector<calendar_answer> calendars_;
     fixings                      history_;  ///< accepted values; never overwritten
     std::optional<day>           through_;
-    std::vector<emitted_payment> emitted_;
+    std::vector<cash_flow>       emitted_;
     bool                         operator==(const trade_record&) const = default;
 };
 
@@ -60,6 +55,10 @@ contract open(const trade_record& record);
 /// advance_strict() on the record: returns only payments not emitted before and
 /// updates history, cutoff and ledger. The record is unchanged if it throws.
 std::vector<cash_flow> advance(trade_record& record, day through, const fixings& history);
+
+/// Upgrade a version 1 record using independently confirmed historical flows.
+/// Confirmations include the original ID, day, parties, currency and amount.
+trade_record migrate_v1(trade_record record, const std::vector<cash_flow>& confirmed);
 
 /// Canonical text, the same for equal records.
 std::string save(const trade_record& record);

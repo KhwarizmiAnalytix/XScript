@@ -26,6 +26,28 @@ check_cli(
 check_cli(0 "due #3 2029-01-09 A -> B EUR 550" evaluate ${note} X@2028-01-05=95
           X@2029-01-05=55
 )
+set(both ${note} --through 2029-01-09 X@2028-01-05=95 X@2029-01-05=60)
+check_cli(0 "if final < 0.60 : false.*read X@2029-01-05 available 2029-01-05 = 60"
+          explain ${both}
+)
+set(record "${OUT}/TwoDateNote.record")
+execute_process(COMMAND "${CLI}" book ${note} --id T2 OUTPUT_FILE "${record}" COMMAND_ERROR_IS_FATAL ANY)
+check_cli(0 "booking T2.*term initial=100.*observe X@2029-01-05" open "${record}")
+check_cli(1 "Usage" open "${record}" --through 2028-01-05)
+check_cli(1 "cannot open" open "${OUT}/missing.record")
+check_cli(1 "record" open Examples/TwoDateNote.trade)
+set(revised "${OUT}/TwoDateNoteRevised.trade")
+file(READ Examples/TwoDateNote.trade source)
+string(REPLACE "final < 0.60" "final <= 0.60" source "${source}")
+file(WRITE "${revised}" "${source}")
+list(INSERT both 1 "${revised}")
+check_cli(
+  0
+  "first divergent condition.*changed 2029-01-09 A -> B EUR: 1000 => 600"
+  compare
+  ${both}
+)
+check_cli(1 "explain requires --through" explain ${note})
 check_cli(2 "missing fixing X@2028-01-05" advance ${note} --through 2028-01-05)
 check_cli(1 "duplicate fixing" evaluate ${note} X@2028-01-05=95 X@2028-01-05=94)
 check_cli(1 "missing fixing" evaluate ${note})

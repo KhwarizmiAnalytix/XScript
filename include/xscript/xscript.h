@@ -84,11 +84,22 @@ public:
     virtual ~reference_data() = default;
     /// Business days from start to end, both included, ascending.
     virtual std::vector<day> business_days(std::string_view calendar, day start, day end) const = 0;
-    /// Adjusted period end dates after start through end, ascending.
+    /// Adjusted period end dates after start through end, ascending. rule is a
+    /// calendar, meaning modified following, or "<convention>,<calendar>".
     virtual std::vector<day> periodic(
-        std::string_view calendar, day start, day end, std::string_view tenor) const = 0;
+        std::string_view rule, day start, day end, std::string_view tenor) const = 0;
     /// date moved by count business days. Negative is earlier, zero adjusts.
     virtual day shift(std::string_view calendar, day date, int count) const = 0;
+    /// date moved by a rule such as "MODFOLLOWING,EUTA" or "2BD,EUTA".
+    virtual day adjust(std::string_view rule, day /*date*/) const
+    {
+        throw diagnostic("reference data cannot adjust by '" + std::string(rule) + "'");
+    }
+    /// Year fraction from start to end under a day count such as "ACT/360".
+    virtual double year_fraction(std::string_view day_count, day /*start*/, day /*end*/) const
+    {
+        throw diagnostic("reference data has no day count '" + std::string(day_count) + "'");
+    }
 };
 
 /// A contract state variable after the last event at or before the cutoff.
@@ -120,6 +131,7 @@ struct program;
 struct state;
 }  // namespace detail
 struct advancement;
+struct trade_record;
 class contract;
 namespace ir
 {
@@ -144,6 +156,46 @@ private:
 /// Parse and statically check all branches, including observation availability.
 script parse(std::string_view source, std::string file = "<input>");
 
+/// One observation the evaluation actually read. No value: missing, or not yet
+/// published by the cutoff.
+struct traced_read
+{
+    observation           observation_;
+    std::optional<double> value_;
+};
+struct traced_condition
+{
+    std::string         text_;
+    bool                expected_;
+    std::optional<bool> value_;  ///< empty while undecided
+};
+struct traced_payment
+{
+    payment                       payment_;
+    std::string                   location_;    ///< source position of the pay clause
+    std::vector<traced_condition> conditions_;  ///< up to the first that fails or blocks
+    std::vector<traced_read>      reads_;
+    std::optional<double>         amount_;  ///< only if every condition holds
+};
+struct traced_state
+{
+    std::string           name_;
+    std::optional<double> before_;
+    std::optional<double> after_;
+};
+struct traced_event
+{
+    day                       date_;
+    std::string               label_;
+    std::vector<traced_read>  reads_;  ///< what the state changes read
+    std::vector<traced_state> states_;
+};
+struct explanation
+{
+    std::vector<traced_payment> payments_;  ///< unpaid at the start, in source order
+    std::vector<traced_event>   events_;    ///< dated at or before the cutoff
+};
+
 class contract
 {
 public:
@@ -158,7 +210,9 @@ private:
     friend std::vector<requirement>      requirements(const contract&);
     friend advancement                   advance(const contract&, day, const fixings&);
     friend std::vector<fixing_conflict>  find_conflicts(const contract&, day, const fixings&);
+    friend std::vector<cash_flow>        advance(trade_record&, day, const fixings&);
     friend ir::contract_ir               ir::inspect(const contract&);
+    friend explanation                   explain(const contract&, day, const fixings&);
 };
 
 struct advancement
@@ -185,4 +239,8 @@ std::vector<fixing_conflict> find_conflicts(
 /// replay the original booking and reconcile payments already emitted.
 advancement            advance_strict(const contract& trade, day through, const fixings& history);
 std::vector<cash_flow> evaluate(const contract& trade, const fixings& scenario);
+/// How advance() decides each unpaid obligation at this cutoff. Read only: the
+/// same inputs and failures as advance, and no inactive branch is evaluated.
+/// A diagnostic view, not a stable trace format.
+explanation explain(const contract& trade, day through, const fixings& history);
 }  // namespace xscript

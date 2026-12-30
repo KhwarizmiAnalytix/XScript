@@ -34,4 +34,23 @@ std::map<std::string, double> price_black_scholes(const std::string& source,
     double                                                           rate,
     double                                                           dividend,
     double                                                           volatility);
+
+/// Values by currency, their errors, and how they were obtained: provider,
+/// method, backend, model, model_version, valuation_date, perspective, samples,
+/// converged and notes.
+using valuation = std::tuple<std::map<std::string, double>,
+    std::map<std::string, double>,
+    std::map<std::string, std::string>>;
+
+/// Price what a stored record still owes. It must be advanced no later than the
+/// valuation date. perspective may be empty if one party receives everything.
+valuation price_record_black_scholes(const std::string& record,
+    const std::string&                                  underlying,
+    const std::string&                                  currency,
+    const std::string&                                  valuation_date,
+    double                                              spot,
+    double                                              rate,
+    double                                              dividend,
+    double                                              volatility,
+    const std::string&                                  perspective);
 }  // namespace xscript_python

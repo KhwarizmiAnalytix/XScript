@@ -26,6 +26,8 @@ enum class kind : std::uint8_t
     MONEY,
     FX_VALUE,
     CALENDAR,
+    BUSINESS_DAY_CONVENTION,
+    DAY_COUNT,
     EQUITY,
     FX_PAIR,
     RATE_INDEX,

@@ -52,7 +52,7 @@ std::string number(double value)
 }
 
 // Booking strings are free text in version 1, so quote them.
-std::string quoted(std::string_view text)
+std::string quoted_text(std::string_view text)
 {
     std::string result = "\"";
     for (char c : text)
@@ -146,12 +146,11 @@ contract_ir inspect(const contract& trade)
     for (const auto& [key, source] : observed)
     {
         slot entry{data.observables_->at(source->name_), source->fixing_, source->available_, {}};
-        if (entry.available_ <= data.through_)
+        // The lifecycle admits a value only once a use has published it.
+        // Projecting future cash must reuse it even for a later publication.
+        if (auto it = data.known_.find(entry.key()); it != data.known_.end())
         {
-            if (auto it = data.known_.find(entry.key()); it != data.known_.end())
-            {
-                entry.known_ = it->second;
-            }
+            entry.known_ = it->second;
         }
         slots.emplace(key, result.slots_.size());
         result.slots_.push_back(std::move(entry));
@@ -358,14 +357,14 @@ std::string dump(const contract_ir& representation)
     validate(representation);
     std::string out = "xscript-ir " + std::to_string(representation.schema_version_) +
                       " language " + std::to_string(representation.language_) + "\ntrade " +
-                      quoted(representation.name_) + " through " +
+                      quoted_text(representation.name_) + " through " +
                       (representation.through_ ? iso_date(*representation.through_) : "-") + "\n";
     for (std::size_t i = 0; i < representation.slots_.size(); ++i)
     {
         const auto& entry = representation.slots_[i];
         out += "slot " + std::to_string(i) + " " +
                std::string(kind_names[static_cast<std::size_t>(entry.observable_.kind_)]) + " " +
-               quoted(entry.observable_.key()) + " " + iso_date(entry.fixing_) + " " +
+               quoted_text(entry.observable_.key()) + " " + iso_date(entry.fixing_) + " " +
                iso_date(entry.available_) + " " + (entry.known_ ? number(*entry.known_) : "-") +
                "\n";
     }
@@ -386,7 +385,7 @@ std::string dump(const contract_ir& representation)
         if (node.op_ == operation::constant || node.op_ == operation::input ||
             node.op_ == operation::state)
         {
-            out += " " + quoted(node.parameter_) + " " + number(node.value_);
+            out += " " + quoted_text(node.parameter_) + " " + number(node.value_);
         }
         if (node.slot_)
         {
@@ -401,8 +400,8 @@ std::string dump(const contract_ir& representation)
     for (const auto& rule : representation.payments_)
     {
         const auto& p = rule.payment_;
-        out += "pay " + std::to_string(p.id_) + " " + iso_date(p.date_) + " " + quoted(p.payer_) +
-               " " + quoted(p.receiver_) + " " + p.currency_ + " %" + std::to_string(rule.amount_);
+        out += "pay " + std::to_string(p.id_) + " " + iso_date(p.date_) + " " + quoted_text(p.payer_) +
+               " " + quoted_text(p.receiver_) + " " + p.currency_ + " %" + std::to_string(rule.amount_);
         for (const auto& test : rule.conditions_)
         {
             out += (test.expected_ ? " if %" : " unless %") + std::to_string(test.node_);
@@ -420,14 +419,14 @@ std::string dump(const contract_ir& representation)
     };
     for (const auto& variable : representation.states_)
     {
-        out += "state " + quoted(variable.name_) + " " +
+        out += "state " + quoted_text(variable.name_) + " " +
                std::string(type_names[static_cast<std::size_t>(variable.type_)]) + " " +
-               quoted(variable.unit_.currency_) + '\n';
+               quoted_text(variable.unit_.currency_) + '\n';
     }
     for (const auto& item : representation.events_)
     {
         out += "event " + iso_date(item.date_) + " " + std::to_string(item.occurrence_) + " " +
-               quoted(item.label_) + " before" + list(item.before_) + " after" + list(item.after_) +
+               quoted_text(item.label_) + " before" + list(item.before_) + " after" + list(item.after_) +
                " pays";
         for (auto id : item.payment_ids_)
         {

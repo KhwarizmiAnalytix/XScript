@@ -164,6 +164,15 @@ adjoint_sensitivities black_scholes_adjoint(
     const contract& trade, const black_scholes_inputs& inputs, const pricing_options& options)
 {
     const auto representation = ir::inspect(trade);
+    if (representation.through_ && *representation.through_ > inputs.valuation_date_)
+    {
+        throw diagnostic("the contract is advanced past the valuation date");
+    }
+    if (options.backend_ != compute_backend::automatic &&
+        options.backend_ != compute_backend::interpreter)
+    {
+        throw diagnostic("adjoint sensitivities run on the interpreter only");
+    }
     if (!representation.states_.empty())
     {
         throw diagnostic("adjoint sensitivities do not cover contract state");

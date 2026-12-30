@@ -2,7 +2,7 @@
 
 #include "xscript/record.h"
 
-#include "xscript/ir.h"
+#include "model.h"
 
 #include <algorithm>
 #include <charconv>
@@ -52,13 +52,26 @@ public:
         keep(question('s', calendar, date, date, {}, count), {moved});
         return moved;
     }
+    day adjust(std::string_view rule, day date) const override
+    {
+        const day moved = source_.adjust(rule, date);
+        keep(question('a', rule, date, date, {}, 0), {moved});
+        return moved;
+    }
+    double year_fraction(std::string_view day_count, day start, day end) const override
+    {
+        const double value = source_.year_fraction(day_count, start, end);
+        keep(question('y', day_count, start, end, {}, 0), {}, value);
+        return value;
+    }
 
 private:
-    std::vector<day> keep(calendar_answer entry, std::vector<day> dates) const
+    std::vector<day> keep(calendar_answer entry, std::vector<day> dates, double value = 0) const
     {
         if (std::ranges::none_of(log_, [&](const auto& x) { return same_question(x, entry); }))
         {
             entry.dates_ = dates;
+            entry.value_ = value;
             log_.push_back(std::move(entry));
         }
         return dates;
@@ -82,22 +95,35 @@ public:
     }
     day shift(std::string_view calendar, day date, int count) const override
     {
-        const auto dates = find(question('s', calendar, date, date, {}, count));
-        if (dates.size() != 1)
-        {
-            throw diagnostic("record: a shifted date needs exactly one answer");
-        }
-        return dates.front();
+        return single(question('s', calendar, date, date, {}, count));
+    }
+    day adjust(std::string_view rule, day date) const override
+    {
+        return single(question('a', rule, date, date, {}, 0));
+    }
+    double year_fraction(std::string_view day_count, day start, day end) const override
+    {
+        return stored(question('y', day_count, start, end, {}, 0)).value_;
     }
 
 private:
-    std::vector<day> find(const calendar_answer& wanted) const
+    day single(const calendar_answer& wanted) const
+    {
+        const auto dates = find(wanted);
+        if (dates.size() != 1)
+        {
+            throw diagnostic("record: a moved date needs exactly one answer");
+        }
+        return dates.front();
+    }
+    std::vector<day> find(const calendar_answer& wanted) const { return stored(wanted).dates_; }
+    const calendar_answer& stored(const calendar_answer& wanted) const
     {
         for (const auto& entry : log_)
         {
             if (same_question(entry, wanted))
             {
-                return entry.dates_;
+                return entry;
             }
         }
         throw diagnostic("record: no stored calendar answer for " + wanted.calendar_);
@@ -233,6 +259,11 @@ trade_record book(std::string booking_id,
 
 contract open(const trade_record& record)
 {
+    if (record.format_ != trade_record::kFormat)
+    {
+        throw diagnostic(
+            "record: migrate version 1 with independently confirmed payments before use");
+    }
     auto result = bound(record);
     if (!record.through_)
     {
@@ -242,16 +273,12 @@ contract open(const trade_record& record)
         }
         return result;
     }
-    auto step = advance(result, *record.through_, record.history_);
-    auto made = std::vector<emitted_payment>{};
-    made.reserve(step.due_.size());
-    for (const auto& item : step.due_)
-    {
-        made.push_back({item.payment_.id_, item.payment_.date_, item.amount_});
-    }
-    auto ledger = record.emitted_;
-    std::ranges::sort(made, {}, &emitted_payment::id_);
-    std::ranges::sort(ledger, {}, &emitted_payment::id_);
+    auto       step   = advance(result, *record.through_, record.history_);
+    auto       made   = std::move(step.due_);
+    auto       ledger = record.emitted_;
+    const auto id     = [](const cash_flow& flow) { return flow.payment_.id_; };
+    std::ranges::sort(made, {}, id);
+    std::ranges::sort(ledger, {}, id);
     if (made != ledger)
     {
         throw diagnostic(
@@ -267,30 +294,55 @@ std::vector<cash_flow> advance(trade_record& record, day through, const fixings&
 
     auto updated     = record;
     updated.through_ = through;
-    // Keep what the booked contract can read and was published by the cutoff.
-    for (const auto& slot : ir::inspect(bound(record)).slots_)
-    {
-        if (slot.available_ > through)
-        {
-            continue;
-        }
-        const auto key = slot.key();
-        if (auto found = history.find(key); found != history.end())
-        {
-            updated.history_.try_emplace(key, found->second);
-        }
-    }
-    for (const auto& item : step.due_)
-    {
-        updated.emitted_.push_back({item.payment_.id_, item.payment_.date_, item.amount_});
-    }
+    // The lifecycle has already filtered unrelated and unpublished history.
+    // The payment IR alone would omit observations used solely by public state.
+    updated.history_ = step.remaining_.data_->known_;
+    updated.emitted_.insert(updated.emitted_.end(), step.due_.begin(), step.due_.end());
     static_cast<void>(open(updated));  // the stored form must replay
     record = std::move(updated);
     return std::move(step.due_);
 }
 
+trade_record migrate_v1(trade_record record, const std::vector<cash_flow>& confirmed)
+{
+    if (record.format_ != 1)
+    {
+        throw diagnostic("migration requires a version 1 record");
+    }
+    std::map<std::size_t, const cash_flow*> by_id;
+    for (const auto& flow : confirmed)
+    {
+        if (!by_id.emplace(flow.payment_.id_, &flow).second)
+        {
+            throw diagnostic("duplicate historical payment confirmation");
+        }
+    }
+    for (auto& old : record.emitted_)
+    {
+        auto it = by_id.find(old.payment_.id_);
+        if (it == by_id.end() || it->second->amount_ != old.amount_ ||
+            it->second->payment_.date_ != old.payment_.date_)
+        {
+            throw diagnostic("missing or inconsistent historical payment confirmation");
+        }
+        old = *it->second;
+        by_id.erase(it);
+    }
+    if (!by_id.empty())
+    {
+        throw diagnostic("unexpected historical payment confirmation");
+    }
+    record.format_ = trade_record::kFormat;
+    static_cast<void>(open(record));
+    return record;
+}
+
 std::string save(const trade_record& record)
 {
+    if (record.format_ != trade_record::kFormat)
+    {
+        throw diagnostic("record: migrate version 1 before saving");
+    }
     writer out;
     out.text("xscript-record");
     out.integer(trade_record::kFormat);
@@ -317,6 +369,10 @@ std::string save(const trade_record& record)
         {
             out.date(date);
         }
+        if (entry.query_ == 'y')
+        {
+            out.number(entry.value_);
+        }
     }
     out.integer(static_cast<long long>(record.history_.size()));
     for (const auto& [key, value] : record.history_)
@@ -333,9 +389,12 @@ std::string save(const trade_record& record)
     out.integer(static_cast<long long>(record.emitted_.size()));
     for (const auto& item : record.emitted_)
     {
-        out.integer(static_cast<long long>(item.id_));
-        out.date(item.date_);
+        out.integer(static_cast<long long>(item.payment_.id_));
+        out.date(item.payment_.date_);
         out.number(item.amount_);
+        out.text(item.payment_.payer_);
+        out.text(item.payment_.receiver_);
+        out.text(item.payment_.currency_);
     }
     return out.take();
 }
@@ -351,24 +410,28 @@ trade_record load(std::string_view text)
     {
         reader::fail();
     }
-    if (const auto format = in.integer(); format != trade_record::kFormat)
+    const auto format = in.integer();
+    if (format != 1 && format != trade_record::kFormat)
     {
         throw diagnostic("unsupported trade record format " + std::to_string(format));
     }
     trade_record record;
+    record.format_     = static_cast<int>(format);
     record.booking_id_ = in.text();
     record.source_     = in.text();
     record.file_       = in.text();
     for (auto n = in.count(); n > 0; --n)
     {
         std::string name(in.text());
-        record.terms_.emplace(std::move(name), in.text());
+        if (!record.terms_.emplace(std::move(name), in.text()).second)
+            reader::fail();
     }
     for (auto n = in.count(); n > 0; --n)
     {
         calendar_answer entry;
         const auto      query = in.text();
-        if (query != "b" && query != "p" && query != "s")
+        if (query != "b" && query != "p" && query != "s" &&
+            (format == 1 || (query != "a" && query != "y")))
         {
             reader::fail();
         }
@@ -382,23 +445,46 @@ trade_record load(std::string_view text)
         {
             entry.dates_.push_back(in.date());
         }
+        if (entry.query_ == 'y')
+        {
+            entry.value_ = in.number();
+            if (!std::isfinite(entry.value_))
+                reader::fail();
+        }
         record.calendars_.push_back(std::move(entry));
     }
     for (auto n = in.count(); n > 0; --n)
     {
         std::string index(in.text());
         const auto  date = in.date();
-        record.history_.emplace(fixing_key{std::move(index), date}, in.number());
+        if (!record.history_.emplace(fixing_key{std::move(index), date}, in.number()).second)
+            reader::fail();
     }
-    if (in.integer() != 0)
+    const auto has_cutoff = in.integer();
+    if (has_cutoff != 0 && has_cutoff != 1)
+        reader::fail();
+    if (has_cutoff != 0)
     {
         record.through_ = in.date();
     }
     for (auto n = in.count(); n > 0; --n)
     {
-        const auto id   = static_cast<std::size_t>(in.integer());
-        const auto date = in.date();
-        record.emitted_.push_back({id, date, in.number()});
+        const auto id = in.integer();
+        if (id <= 0)
+            reader::fail();
+        cash_flow flow{{static_cast<std::size_t>(id), in.date(), {}, {}, {}}, in.number()};
+        if (!std::isfinite(flow.amount_))
+            reader::fail();
+        if (format == trade_record::kFormat)
+        {
+            flow.payment_.payer_    = in.text();
+            flow.payment_.receiver_ = in.text();
+            flow.payment_.currency_ = in.text();
+            if (flow.payment_.payer_.empty() || flow.payment_.receiver_.empty() ||
+                !detail::is_currency(flow.payment_.currency_))
+                reader::fail();
+        }
+        record.emitted_.push_back(std::move(flow));
     }
     if (!in.done())
     {

@@ -90,8 +90,8 @@ void persistence()
 
     rejects([] { ts::load("9:not-a-one\n"); }, "malformed");
     auto future = text;
-    future.replace(future.find("1:1\n"), 4, "1:2\n");
-    rejects([&] { ts::load(future); }, "unsupported trade record format 2");
+    future.replace(future.find("1:2\n"), 4, "1:3\n");
+    rejects([&] { ts::load(future); }, "unsupported trade record format 3");
 
     // Truncation and damage must never be accepted silently or crash.
     std::mt19937 random(7);  // NOLINT(*random*,cert-msc*): reproducible
@@ -122,8 +122,66 @@ void persistence()
 void compatibility()
 {
     const auto record = ts::load(read("Testing/Reference/record_v1.txt"));
-    require(record.booking_id_ == "T-1" && record.emitted_.size() == 1 && ts::open(record).empty(),
-        "version 1 fixture");
+    require(record.booking_id_ == "T-1" && record.format_ == 1, "read version 1");
+    rejects([&] { ts::open(record); }, "migrate");
+    rejects([&] { ts::save(record); }, "migrate");
+    rejects([&] { ts::migrate_v1(record, {}); }, "missing");
+    ts::cash_flow original{{1, on("2028-01-07"), "A", "B", "EUR"}, 1080};
+    auto          migrated = ts::migrate_v1(record, {original});
+    require(ts::open(ts::load(ts::save(migrated))).empty(), "upgrade and replay");
+    require(ts::advance(migrated, on("2028-01-07"), {}).empty(), "no duplicate");
+    rejects([&] { ts::migrate_v1(record, {original, original}); }, "duplicate");
+    original.payment_.receiver_ = "C";
+    rejects([&] { ts::migrate_v1(record, {original}); }, "does not reproduce");
+    original.amount_ = 999;
+    rejects([&] { ts::migrate_v1(record, {original}); }, "inconsistent");
+}
+
+// Conventions and day counts reach the reference data as strings, and their
+// answers are kept in the record.
+void rules()
+{
+    struct fake : ts::reference_data
+    {
+        std::vector<ts::day> business_days(std::string_view, ts::day, ts::day) const override
+        {
+            return {};
+        }
+        std::vector<ts::day> periodic(
+            std::string_view rule, ts::day, ts::day, std::string_view) const override
+        {
+            require(rule == "MODFOLLOWING,X+Y", "rule passed unchanged");
+            return {on("2028-04-05"), on("2028-07-05")};
+        }
+        ts::day shift(std::string_view, ts::day date, int) const override { return date; }
+        ts::day adjust(std::string_view rule, ts::day date) const override
+        {
+            return date + std::chrono::days(rule == "2BD,X" ? 2 : 0);
+        }
+        double year_fraction(std::string_view name, ts::day start, ts::day end) const override
+        {
+            require(name == "ACT/360", "day count passed unchanged");
+            return (end - start).count() / 360.0;
+        }
+    } data;
+    const std::string source =
+        "language 2 trade T(a: Party, b: Party, dc: DayCount) {\n"
+        "  schedule q = periodic(2028-01-05, 2028-07-05, 3M, \"MODFOLLOWING,X+Y\")\n"
+        "  on q { pay a -> b on adjust(event_date, \"2BD,X\")\n"
+        "         amount EUR 360 * year_fraction(period_start, event_date, dc) } }";
+    const ts::terms terms{{"a", "A"}, {"b", "B"}, {"dc", "ACT/360"}};
+    auto            record = ts::book("R-1", source, terms, &data);
+    record                 = ts::load(ts::save(record));
+    const auto flows       = ts::evaluate(ts::open(record), {});
+    require(flows.size() == 2 && flows[0].amount_ == 91 && flows[1].amount_ == 91 &&
+                flows[0].payment_.date_ == on("2028-04-07"),
+        "adjusted dates and accruals from the record");
+    rejects([&] { ts::parse("language 2 trade T(a: Party,b: Party) { "
+                            "pay a -> b on 2028-01-05 amount EUR period_start }"); },
+        "");
+    rejects([&] { ts::parse("language 2 trade T(a: Party,b: Party) { "
+                            "pay a -> b on adjust(2028-01-05, \"x) amount EUR 1 }"); },
+        "unterminated string");
 }
 
 // ---------------------------------------------------------------- sensitivities
@@ -193,7 +251,7 @@ trade Strip(seller: Party, buyer: Party, underlying: Equity<EUR>) {
     pay seller -> buyer on 2028-01-05
         amount max(observe(underlying, 2028-01-05) - EUR 100, EUR 0)
 })"),
-                     {{"seller", "A"}, {"buyer", "B"}, {"underlying", "SX5E"}});
+        {{"seller", "A"}, {"buyer", "B"}, {"underlying", "SX5E"}});
     const auto              all   = planner();
     const auto              exact = all.price(trade, model);
     require(exact.method_ == px::pricing_method::closed_form, "decomposed");
@@ -233,6 +291,7 @@ int main()
     {
         persistence();
         compatibility();
+        rules();
         sensitivities();
         decomposition();
         std::cout << "Persistence, risk and plan checks passed\n";

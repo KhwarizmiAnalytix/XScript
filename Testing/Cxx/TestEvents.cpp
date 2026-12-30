@@ -164,6 +164,37 @@ void worst_of_note()
         nothing_to_observe(pending.remaining_, on("2028-10-05")), "no later observation required");
     require(ts::advance(pending.remaining_, on("2028-10-09"), {}).due_.size() == 2, "settles");
 
+    // The explanation reaches the same decisions, and shows the memory reset.
+    auto why = ts::explain(trade, on("2028-10-05"), called);
+    require(why.events_.size() == 3, "one row per past event");
+    auto memory = [&](std::size_t i)
+    {
+        for (const auto& item : why.events_[i].states_)
+        {
+            if (item.name_ == "memory")
+            {
+                return std::pair{item.before_.value(), item.after_.value()};
+            }
+        }
+        throw std::logic_error("no memory state");
+    };
+    require(memory(0) == std::pair{0.0, 1.0} && memory(1) == std::pair{1.0, 2.0} &&
+                memory(2) == std::pair{2.0, 0.0},
+        "coupons carried then released");
+    std::vector<double> amounts;
+    for (const auto& item : why.payments_)
+    {
+        if (item.amount_)
+        {
+            amounts.push_back(*item.amount_);
+        }
+        for (const auto& read : item.reads_)
+        {
+            require(read.observation_.available_ <= on("2028-10-05"), "no future read");
+        }
+    }
+    require(amounts == std::vector<double>{60000, 1000000}, "same obligations as advance");
+
     auto down =
         history({{"2028-04-05", 85}, {"2028-07-05", 75}, {"2028-10-05", 75}, {"2029-01-05", 55}});
     require(summary(ts::evaluate(trade, down)) ==
