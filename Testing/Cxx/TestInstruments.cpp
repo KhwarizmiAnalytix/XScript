@@ -6,6 +6,7 @@
 #include "calendar/calendar_registry.h"
 #include "calendar/calendar_single.h"
 #include "curve/forecasting/discount_implied_forecasting_curve.h"
+#include "curve/forecasting/index_curve.h"
 #include "pricer/pricer.h"
 #include "xscript/instruments.h"
 #endif
@@ -47,9 +48,9 @@ double pv(const instruments::ir::swap& trade)
     auto&              benchmark = coupon->rate_convention_.forecasting_id_.index();
     market_environment environment(date);
     environment.add_discount(key, discount);
-    environment.add_forecast(benchmark.index_id(),
+    environment.add_index_curve(std::make_shared<const market::index_curve>(
         std::make_shared<const market::discount_implied_forecasting_curve>(
-            std::make_shared<const market::index_conventions>(benchmark), discount));
+            std::make_shared<const market::index_conventions>(benchmark), discount)));
     request_set requests(date);
     swap_pricer pricer(trade);
     auto        slots = pricer.accumulate({date, "A", {{eur, key}}}, requests);
