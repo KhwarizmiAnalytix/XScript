@@ -134,7 +134,7 @@ private:
 contract bound(const trade_record& record)
 {
     const replay calendars(record.calendars_);
-    return bind(parse(record.source_, record.file_), record.terms_, calendars);
+    return xscript::bind(parse(record.source_, record.file_), record.terms_, calendars);
 }
 
 // Every field is "<length>:<bytes>", so no value needs escaping.
@@ -248,11 +248,12 @@ trade_record book(std::string booking_id,
     const auto code    = parse(record.source_, record.file_);
     if (calendars != nullptr)
     {
-        static_cast<void>(bind(code, record.terms_, recorder(*calendars, record.calendars_)));
+        static_cast<void>(
+            xscript::bind(code, record.terms_, recorder(*calendars, record.calendars_)));
     }
     else
     {
-        static_cast<void>(bind(code, record.terms_));
+        static_cast<void>(xscript::bind(code, record.terms_));
     }
     return record;
 }
