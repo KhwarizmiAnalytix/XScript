@@ -70,7 +70,7 @@ In order. Each step is done when its evidence is in the repository.
 - Records have no publication vintage, settlement status or integrity check.
   Format 2 detects a ledger that disagrees with its own terms, not a consistent
   rewrite of both.
-- CI does not build the DateTime or Market adapters or the Python module.
+- CI does not build the Market adapter or the Python module.
 - The Bazel distribution does not include `XScript::Pricing`.
 - Lint over all files cannot find DateTime headers, so it fails on
   `TestDateTime.cpp` and `market.h`. `verify.sh` builds both.
@@ -125,8 +125,8 @@ and thread. Model path generation is not included.
 
 - Events are expanded at `bind`. A contract is limited to 10,000 events, 200,000
   nodes and 100,000 payments.
-- The command line tool has no calendars, and CI does not build the DateTime
-  adapter.
+- The command line tool has no calendars of its own. A DateTime build loads them
+  with `--calendar`.
 - There is no `when` clause. Events require a live contract.
 - There are no running minimum or target primitives. They are written with state.
 - `requirements` lists every past and future observation a payment depends on,

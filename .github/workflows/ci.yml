@@ -16,6 +16,22 @@ jobs:
       - run: build/prefix/bin/xscript check Examples/TwoDateNote.trade
       - run: cmake -S Testing/Consumer -B build/consumer -DCMAKE_PREFIX_PATH="$PWD/build/prefix"
       - run: cmake --build build/consumer && ctest --test-dir build/consumer --output-on-failure
+  datetime:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: KhwarizmiAnalytix/DateTime
+          ref: 6c58f0e46f886fa9734eb0a831057e4f237e1736
+          path: datetime
+      # XScript needs the library only: no DateTime tests and no FpML component.
+      - run: cmake -S datetime -B build/datetime -DCMAKE_BUILD_TYPE=Release -DDATETIME_ENABLE_TESTING=OFF -DDATETIME_ENABLE_FPML=OFF -DCMAKE_INSTALL_PREFIX="$PWD/build/deps"
+      - run: cmake --build build/datetime --parallel && cmake --install build/datetime
+      - run: python3 Scripts/setup.py config.build.test --build-dir=build/xscript -DXSCRIPT_WITH_DATETIME=ON -DCMAKE_PREFIX_PATH="$PWD/build/deps"
   compiler-and-sanitizers:
     runs-on: ubuntu-latest
     steps:
