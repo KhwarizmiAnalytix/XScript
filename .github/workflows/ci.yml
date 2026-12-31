@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: KhwarizmiAnalytix/DateTime
-          ref: 6c58f0e46f886fa9734eb0a831057e4f237e1736
+          ref: 6685821a878b9d3d772e74c753713bd19d13b5c0
           path: datetime
       # XScript needs the library only: no DateTime tests and no FpML component.
       - run: cmake -S datetime -B build/datetime -DCMAKE_BUILD_TYPE=Release -DDATETIME_ENABLE_TESTING=OFF -DDATETIME_ENABLE_FPML=OFF -DCMAKE_INSTALL_PREFIX="$PWD/build/deps"

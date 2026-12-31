@@ -23,7 +23,7 @@ inline instruments::ir::swap make_swap(const script& code, const terms& parties)
         datetime::tenor(swap.tenor_),
         notionals,
         quotes,
-        instruments::ir::pay_receive::PAY,
+        instruments::ir::pay_receive_enum::PAY,
         std::nullopt,
         swap.payer_,
         swap.counterparty_);

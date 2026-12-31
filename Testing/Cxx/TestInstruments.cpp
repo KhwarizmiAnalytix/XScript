@@ -56,7 +56,7 @@ double pv(const instruments::ir::swap& trade)
     auto        slots = pricer.accumulate({date, "A", {{eur, key}}}, requests);
     pricing_values cache;
     precompute(environment, requests, cache);
-    return pricer.price(slots, cache, swap_output::PV);
+    return pricer.price(slots, cache, swap_output_enum::PV);
 }
 
 void compare(
@@ -144,7 +144,7 @@ int main()
             datetime::tenor("5Y"),
             {1e7, 1e7},
             {0.0215, 0.0},
-            instruments::ir::pay_receive::PAY,
+            instruments::ir::pay_receive_enum::PAY,
             std::nullopt,
             "A",
             "B");
