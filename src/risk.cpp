@@ -53,8 +53,8 @@ sensitivities black_scholes_risk(const planner& pricing,
             : (4 * (at_vol(dv) - result.value_) - (at_vol(2 * dv) - result.value_)) / (2 * dv);
     const double dr = 1e-4;
     result.rho_     = (with(&black_scholes_inputs::rate_, inputs.rate_ + dr) -
-                          with(&black_scholes_inputs::rate_, inputs.rate_ - dr)) /
-                      (2 * dr);
+                      with(&black_scholes_inputs::rate_, inputs.rate_ - dr)) /
+                  (2 * dr);
     return result;
 }
 }  // namespace xscript::pricing

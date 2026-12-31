@@ -378,26 +378,26 @@ public:
             // A trinomial tree fixes the spacing from the longest time step.
             const double spacing = process_.volatility_ * std::sqrt(3.0 / steps_per_year_);
             const double drift   = std::abs(process_.rate_ - process_.dividend_ -
-                                            0.5 * process_.volatility_ * process_.volatility_) *
-                                   t;
-            const double wide    = (kDeviations * deviation + drift) / spacing;
+                                          0.5 * process_.volatility_ * process_.volatility_) *
+                                 t;
+            const double wide = (kDeviations * deviation + drift) / spacing;
             if (wide > static_cast<double>(kMaxNodes) / 2)
             {
                 throw diagnostic("the lattice needs too many nodes");
             }
             const auto half = static_cast<std::size_t>(std::ceil(wide));
             mesh_           = {std::log(process_.spot_) - spacing * static_cast<double>(half),
-                spacing,
-                2 * half + 1};
+                          spacing,
+                          2 * half + 1};
         }
         else if (deviation > 0)
         {
             const double drift = std::abs(process_.rate_ - process_.dividend_ -
                                           0.5 * process_.volatility_ * process_.volatility_) *
                                  t;
-            const double half  = kDeviations * deviation + drift;
-            const auto   size  = static_cast<std::size_t>(points) | 1U;  // spot on a node
-            mesh_              = {
+            const double half = kDeviations * deviation + drift;
+            const auto   size = static_cast<std::size_t>(points) | 1U;  // spot on a node
+            mesh_             = {
                 std::log(process_.spot_) - half, 2 * half / static_cast<double>(size - 1), size};
         }
         else
@@ -763,10 +763,14 @@ public:
             }
             for (std::size_t j = 0; j < layout.settled_.size(); ++j)
             {
-                const auto  k    = layout.settled_[j];
-                const auto& paid = known.payments_[j];
-                settled += request.signs_[k] * space.results_.amounts_[j] *
-                           request.model_.discount(paid.currency_, paid.date_).value();
+                const auto  k      = layout.settled_[j];
+                const auto& paid   = known.payments_[j];
+                const auto  factor = request.model_.discount(paid.currency_, paid.date_);
+                if (!factor)
+                {
+                    throw diagnostic("missing discount factor for settled payment");
+                }
+                settled += request.signs_[k] * space.results_.amounts_[j] * *factor;
             }
         }
         // Twice, halving both steps, to show how far the grid has converged.

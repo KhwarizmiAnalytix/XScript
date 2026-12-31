@@ -354,7 +354,8 @@ void trace(const state&    data,
         {
             reads.insert(request(data, node));
         }
-        else if (node.op_ == op::logical_and || node.op_ == op::logical_or || node.op_ == op::select)
+        else if (node.op_ == op::logical_and || node.op_ == op::logical_or ||
+                 node.op_ == op::select)
         {
             pending.push_back(node.args_[0]);
             const auto test = eval.value(node.args_[0]);
@@ -536,8 +537,8 @@ advancement advance(const contract& trade, day through, const fixings& history)
 explanation explain(const contract& trade, day through, const fixings& history)
 {
     check_cutoff(*trade.data_, through);
-    auto data      = *trade.data_;
-    data.through_  = through;
+    auto data        = *trade.data_;
+    data.through_    = through;
     const auto& code = *data.code_;
     published(data,
         through,

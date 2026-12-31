@@ -551,7 +551,8 @@ private:
         {
             return {day::min(), "?"};
         }
-        return {ask([&] { return calendars().shift(calendar, from, static_cast<int>(count)); }), {}};
+        return {
+            ask([&] { return calendars().shift(calendar, from, static_cast<int>(count)); }), {}};
     }
     std::pair<day, std::string> adjusted()
     {
@@ -1452,7 +1453,7 @@ private:
     void event_block()
     {
         ensure_alive();
-        std::string      label(lex_.word());
+        std::string        label(lex_.word());
         std::vector<day>   dates;
         std::optional<day> opening;
         if (auto found = schedules_.find(label); found != schedules_.end())
@@ -1519,10 +1520,10 @@ private:
     }
     void run_event(const block& source, day date, std::uint32_t occurrence)
     {
-        lex_          = source.start_;
-        period_start_ = bound_ != nullptr && occurrence > 1
-                            ? std::optional{source.dates_[occurrence - 2]}
-                            : source.opening_;
+        lex_              = source.start_;
+        period_start_     = bound_ != nullptr && occurrence > 1
+                                ? std::optional{source.dates_[occurrence - 2]}
+                                : source.opening_;
         in_event_         = true;
         event_date_       = bound_ != nullptr ? std::optional{date} : std::nullopt;
         occurrence_       = occurrence;
@@ -1704,23 +1705,23 @@ private:
         }
     }
 
-    const booking*                          bound_;
-    std::map<std::string, std::size_t>      state_names_;
-    std::map<std::string, schedule>         schedules_;
-    std::vector<block>                      blocks_;
-    std::map<std::size_t, std::uint32_t>    clauses_;  // pay offset to number
-    std::vector<node_id>                    current_;  // state values
-    std::optional<day>                      event_date_;
-    std::optional<day>                      period_start_;
-    bool                                    in_event_     = false;
-    node_id                                 alive_before_ = 0;
-    std::uint32_t                           occurrence_   = 0;
-    std::uint32_t                           instructions_ = 0;
-    std::size_t                             path_bytes_   = 0;
-    lexer                                   lex_;
-    program                                 result_;
-    std::map<std::string, node_id>          names_;
-    std::vector<guard>                      path_;
+    const booking*                       bound_;
+    std::map<std::string, std::size_t>   state_names_;
+    std::map<std::string, schedule>      schedules_;
+    std::vector<block>                   blocks_;
+    std::map<std::size_t, std::uint32_t> clauses_;  // pay offset to number
+    std::vector<node_id>                 current_;  // state values
+    std::optional<day>                   event_date_;
+    std::optional<day>                   period_start_;
+    bool                                 in_event_     = false;
+    node_id                              alive_before_ = 0;
+    std::uint32_t                        occurrence_   = 0;
+    std::uint32_t                        instructions_ = 0;
+    std::size_t                          path_bytes_   = 0;
+    lexer                                lex_;
+    program                              result_;
+    std::map<std::string, node_id>       names_;
+    std::vector<guard>                   path_;
 };
 }  // namespace
 

@@ -620,10 +620,14 @@ private:
             for (const auto& piece : pieces[id])
             {
                 if (piece.lower_ <= 0)
+                {
                     continue;
+                }
                 const double z = std::log(piece.lower_ / found.law_.forward_) / v + 0.5 * v;
                 if (z > -kWidth && z < kWidth)
+                {
                     cuts.push_back(z);
+                }
             }
         }
         std::ranges::sort(cuts);

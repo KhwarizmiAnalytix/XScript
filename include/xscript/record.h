@@ -21,7 +21,7 @@ struct calendar_answer
     std::string      tenor_;
     int              count_ = 0;
     std::vector<day> dates_;
-    double           value_ = 0;  ///< year fraction
+    double           value_                                   = 0;  ///< year fraction
     bool             operator==(const calendar_answer&) const = default;
 };
 

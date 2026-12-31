@@ -176,11 +176,19 @@ void rules()
     require(flows.size() == 2 && flows[0].amount_ == 91 && flows[1].amount_ == 91 &&
                 flows[0].payment_.date_ == on("2028-04-07"),
         "adjusted dates and accruals from the record");
-    rejects([&] { ts::parse("language 2 trade T(a: Party,b: Party) { "
-                            "pay a -> b on 2028-01-05 amount EUR period_start }"); },
+    rejects(
+        [&]
+        {
+            ts::parse("language 2 trade T(a: Party,b: Party) { "
+                      "pay a -> b on 2028-01-05 amount EUR period_start }");
+        },
         "");
-    rejects([&] { ts::parse("language 2 trade T(a: Party,b: Party) { "
-                            "pay a -> b on adjust(2028-01-05, \"x) amount EUR 1 }"); },
+    rejects(
+        [&]
+        {
+            ts::parse("language 2 trade T(a: Party,b: Party) { "
+                      "pay a -> b on adjust(2028-01-05, \"x) amount EUR 1 }");
+        },
         "unterminated string");
 }
 
@@ -251,7 +259,7 @@ trade Strip(seller: Party, buyer: Party, underlying: Equity<EUR>) {
     pay seller -> buyer on 2028-01-05
         amount max(observe(underlying, 2028-01-05) - EUR 100, EUR 0)
 })"),
-        {{"seller", "A"}, {"buyer", "B"}, {"underlying", "SX5E"}});
+                     {{"seller", "A"}, {"buyer", "B"}, {"underlying", "SX5E"}});
     const auto              all   = planner();
     const auto              exact = all.price(trade, model);
     require(exact.method_ == px::pricing_method::closed_form, "decomposed");

@@ -29,7 +29,10 @@ set(euta --calendar EUTA=Examples/EUTA.holidays)
 # 14 April 2028 is Good Friday and 17 April Easter Monday.
 check_cli(0 "2028-04-20 A -> B EUR" requirements ${note} ${euta})
 set(record "${OUT}/AutocallNote.record")
-execute_process(COMMAND "${CLI}" book ${note} ${euta} --id T1 OUTPUT_FILE "${record}" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(
+  COMMAND "${CLI}" book ${note} ${euta} --id T1
+  OUTPUT_FILE "${record}" COMMAND_ERROR_IS_FATAL ANY
+)
 # No --calendar: the record holds what the calendar answered.
 check_cli(0 "booking T1.*2028-04-20 A -> B EUR" open "${record}")
 check_cli(1 "book requires --id" book ${note} ${euta})

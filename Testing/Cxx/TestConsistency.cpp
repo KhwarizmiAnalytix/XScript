@@ -16,43 +16,55 @@ using namespace xs::testing;
 using method  = px::pricing_method;
 using backend = px::compute_backend;
 
-const auto        today  = on("2027-01-05");
-const auto        expiry = on("2028-01-05");
-const xs::terms   parties{{"a", "A"}, {"b", "B"}, {"x", "X"}};
-const xs::fixings fixing{{{"equity:EUR:X", expiry}, 110}};
-const std::string header = "language 2 trade T(a: Party,b: Party,x: Equity<EUR>){\n";
-
-xs::contract trade(const std::string& body)
-{
-    return xs::bind(xs::parse(header + body + "\n}"), parties);
-}
-const auto call =
-    trade("pay a -> b on 2028-01-05 amount max(observe(x,2028-01-05) - EUR 100,EUR 0)");
 px::planner providers()
 {
     px::planner result;
-    for (auto item : {px::closed_form_provider(),
+    for (const auto& item : {px::closed_form_provider(),
              px::quadrature_provider(),
              px::pde_provider(),
              px::lattice_provider(),
              px::monte_carlo_provider(),
              px::regression_provider()})
+    {
         result.add(item);
+    }
     return result;
 }
-const auto                     planner = providers();
-const px::black_scholes_inputs base{"X", "EUR", 100, 0, 0, .2, today};
+
+struct scenario
+{
+    const xs::day     today  = on("2027-01-05");
+    const xs::day     expiry = on("2028-01-05");
+    const xs::terms   parties{{"a", "A"}, {"b", "B"}, {"x", "X"}};
+    const xs::fixings fixing{{{"equity:EUR:X", expiry}, 110}};
+    const std::string header = "language 2 trade T(a: Party,b: Party,x: Equity<EUR>){\n";
+
+    xs::contract trade(const std::string& body) const
+    {
+        return xs::bind(xs::parse(header + body + "\n}"), parties);
+    }
+    const xs::contract call =
+        trade("pay a -> b on 2028-01-05 amount max(observe(x,2028-01-05) - EUR 100,EUR 0)");
+    const px::planner              planner = providers();
+    const px::black_scholes_inputs base{"X", "EUR", 100, 0, 0, .2, today};
+};
+
+const scenario& inputs()
+{
+    static const scenario value{};
+    return value;
+}
 
 double price(const xs::contract&    contract,
     method                          how,
-    const px::black_scholes_inputs& m    = base,
+    const px::black_scholes_inputs& m    = inputs().base,
     const std::string&              side = {})
 {
     px::pricing_options options;
     options.method_      = how;
     options.samples_     = 10000;
     options.perspective_ = side;
-    return planner.price(contract, px::black_scholes(m), options).values_.at("EUR");
+    return inputs().planner.price(contract, px::black_scholes(m), options).values_.at("EUR");
 }
 void near(double actual, double expected, double tolerance = 1e-8)
 {
@@ -62,7 +74,7 @@ void near(double actual, double expected, double tolerance = 1e-8)
 
 void shared_choice()
 {
-    auto both = trade(R"(on 2028-01-05 {
+    auto both = inputs().trade(R"(on 2028-01-05 {
         if exercise(b) then pay a -> b on event_date amount EUR 100 end
     }
     on 2028-01-05 {
@@ -70,48 +82,60 @@ void shared_choice()
     })");
     for (double flag : {0., 1.})
     {
-        auto due = xs::evaluate(both, {{{"exercise:B", expiry}, flag}});
+        auto due = xs::evaluate(both, {{{"exercise:B", inputs().expiry}, flag}});
         require(due.size() == 1 && due.front().amount_ == 100, "one payment per decision");
     }
     for (auto how : {method::automatic, method::lattice})
+    {
         for (auto side : {"A", "B"})
-            near(price(both, how, base, side), side[0] == 'A' ? -100 : 100);
+        {
+            near(price(both, how, inputs().base, side), side[0] == 'A' ? -100 : 100);
+        }
+    }
 }
 void mixed_cash()
 {
     const std::string leg  = "pay a -> b on 2028-01-05 amount observe(x,2028-01-05)\n";
     const std::string cash = "pay a -> b on 2028-01-07 amount EUR 10\n";
-    auto              m    = base;
+    auto              m    = inputs().base;
     m.rate_                = .05;
     for (auto how : {method::pde, method::lattice})
+    {
         for (auto side : {"A", "B"})
         {
-            double pv = price(trade(leg), how, m, side);
+            double pv = price(inputs().trade(leg), how, m, side);
             for (const auto& body : {cash + leg, leg + cash})
-                near(price(trade(body), how, m, side) - pv,
+            {
+                near(price(inputs().trade(body), how, m, side) - pv,
                     (side[0] == 'A' ? -10 : 10) * std::exp(-.05 * 367 / 365));
+            }
         }
+    }
 }
 void fixed_event()
 {
-    auto m     = base;
-    auto fixed = trade("on 2028-01-05 { pay a -> b on event_date amount EUR 100 }");
+    auto m     = inputs().base;
+    auto fixed = inputs().trade("on 2028-01-05 { pay a -> b on event_date amount EUR 100 }");
     for (double rate : {-.02, .05})
     {
         m.rate_ = rate;
         for (auto how : {method::automatic, method::pde, method::lattice})
+        {
             near(price(fixed, how, m), 100 * std::exp(-rate));
+        }
     }
 }
 void deterministic()
 {
-    auto m        = base;
+    auto m        = inputs().base;
     m.volatility_ = 0;
     for (double rate : {-.02, .05})
     {
         m.rate_ = rate;
         for (auto how : {method::pde, method::lattice})
-            near(price(call, how, m), std::max(0., 100 * (1 - std::exp(-rate))));
+        {
+            near(price(inputs().call, how, m), std::max(0., 100 * (1 - std::exp(-rate))));
+        }
     }
 }
 void narrow()
@@ -120,27 +144,33 @@ void narrow()
     { return .5 * std::erfc(-((std::log(k / 100) - .06) / .2) / std::numbers::sqrt2); };
     for (auto [lo, hi] : {std::pair{100.05, 100.15}, std::pair{97.123, 97.124}})
     {
-        auto range = trade(
+        auto range = inputs().trade(
             "let s = observe(x,2028-01-05)\nif s > EUR " + std::to_string(lo) + " and s < EUR " +
             std::to_string(hi) +
             " then pay a -> b on 2028-01-05 amount EUR 1000 * (s / EUR 100) * (s / EUR 100) end");
         for (auto how : {method::automatic, method::semi_analytical})
+        {
             near(price(range, how), 1000 * std::exp(.04) * (cdf(hi) - cdf(lo)));
+        }
     }
 }
 void cancellation()
 {
-    auto cancel = trade(R"(on 2027-07-05 { if exercise(a) then terminate end }
+    auto cancel = inputs().trade(R"(on 2027-07-05 { if exercise(a) then terminate end }
         on 2028-01-05 { pay a -> b on event_date amount observe(x) })");
     for (auto how : {method::pde, method::lattice, method::monte_carlo})
+    {
         for (auto side : {"A", "B"})
-            near(price(cancel, how, base, side), 0);
+        {
+            near(price(cancel, how, inputs().base, side), 0);
+        }
+    }
 }
 void publication()
 {
-    auto both     = trade(R"(pay a -> b on 2028-01-07 amount observe(x,2028-01-05)
+    auto both     = inputs().trade(R"(pay a -> b on 2028-01-07 amount observe(x,2028-01-05)
         pay a -> b on 2028-01-07 amount observe(x,2028-01-05,2028-01-06))");
-    auto residual = xs::advance(both, expiry, fixing).remaining_;
+    auto residual = xs::advance(both, inputs().expiry, inputs().fixing).remaining_;
     auto rows     = xs::requirements(residual);
     require(rows[0].known_amount_ == 110 && !rows[1].known_amount_, "publication gate");
     auto                program = xs::exec::prepare(residual);
@@ -149,25 +179,29 @@ void publication()
     require(w.results_.status_[0].code_ == xs::kernel::status_code::ok &&
                 w.results_.amounts_ == std::vector<double>{110, 110},
         "one shared fixing");
-    auto m            = base;
-    m.valuation_date_ = expiry;
+    auto m            = inputs().base;
+    m.valuation_date_ = inputs().expiry;
     for (auto how : {method::automatic, method::monte_carlo})
+    {
         near(price(residual, how, m), 220);
+    }
 }
 void cutoff()
 {
     auto residual =
-        xs::advance(trade("pay a -> b on 2028-01-07 amount observe(x,2028-01-05)"), expiry, fixing)
+        xs::advance(inputs().trade("pay a -> b on 2028-01-07 amount observe(x,2028-01-05)"),
+            inputs().expiry,
+            inputs().fixing)
             .remaining_;
-    rejects([&] { px::black_scholes_adjoint(residual, base); }, "advanced past");
+    rejects([&] { px::black_scholes_adjoint(residual, inputs().base); }, "advanced past");
 }
 void vega()
 {
-    auto m = base;
+    auto m = inputs().base;
     for (double v : {0., .0005, .000999, .001, .001001})
     {
         m.volatility_ = v;
-        near(px::black_scholes_risk(planner, call, m).vega_,
+        near(px::black_scholes_risk(inputs().planner, inputs().call, m).vega_,
             100 * std::exp(-v * v / 8) / std::sqrt(2 * std::numbers::pi),
             2e-6);
     }
@@ -175,30 +209,38 @@ void vega()
 void replay()
 {
     auto r = xs::book("state",
-        header + R"(state last: Money<EUR> = EUR 0
+        inputs().header + R"(state last: Money<EUR> = EUR 0
         on 2028-01-05 { last = observe(x)
         pay a -> b on 2028-01-07 amount EUR 1 } })",
-        parties);
-    xs::advance(r, expiry, fixing);
+        inputs().parties);
+    xs::advance(r, inputs().expiry, inputs().fixing);
     auto restored = xs::load(xs::save(r));
-    require(restored.history_ == fixing, "state-only fixing retained");
+    require(restored.history_ == inputs().fixing, "state-only fixing retained");
     bool seen = false;
     for (const auto& item : xs::states(xs::open(restored)))
+    {
         if (item.name_ == "last")
+        {
             seen = item.value_ == 110;
+        }
+    }
     require(seen, "state retained");
-    rejects([&] { xs::advance(restored, expiry, {{{"equity:EUR:X", expiry}, 111}}); }, "conflict");
+    rejects([&]
+        { xs::advance(restored, inputs().expiry, {{{"equity:EUR:X", inputs().expiry}, 111}}); },
+        "conflict");
     require(xs::advance(restored, on("2028-01-07"), {}).size() == 1 &&
                 xs::advance(restored, on("2028-01-07"), {}).empty(),
         "one emission");
 }
 void reconciliation()
 {
-    auto r = xs::book("identity", header + "pay a -> b on 2028-01-05 amount EUR 100 }", parties);
-    const auto original    = xs::advance(r, expiry, {}).at(0);
+    auto       r           = xs::book("identity",
+        inputs().header + "pay a -> b on 2028-01-05 amount EUR 100 }",
+        inputs().parties);
+    const auto original    = xs::advance(r, inputs().expiry, {}).at(0);
     r.terms_["b"]          = "C";
     auto       changed     = xs::book(r.booking_id_, r.source_, r.terms_);
-    const auto replacement = xs::advance(changed, expiry, {}).at(0);
+    const auto replacement = xs::advance(changed, inputs().expiry, {}).at(0);
     require(original.payment_.receiver_ != replacement.payment_.receiver_ &&
                 r.emitted_ != changed.emitted_,
         "the ledger records who was paid");
@@ -214,17 +256,22 @@ void backends()
             px::pricing_options o;
             o.method_  = how;
             o.backend_ = device;
-            for (const auto& candidate : planner.inspect(call, px::black_scholes(base), o))
+            for (const auto& candidate :
+                inputs().planner.inspect(inputs().call, px::black_scholes(inputs().base), o))
+            {
                 require(!candidate.eligible(), "unavailable backend marked eligible");
-            rejects([&] { planner.price(call, px::black_scholes(base), o); }, "no provider");
+            }
+            rejects([&]
+                { inputs().planner.price(inputs().call, px::black_scholes(inputs().base), o); },
+                "no provider");
         }
     }
 }
 void bounds()
 {
     auto batch = xs::exec::make_batch(
-        xs::exec::prepare(
-            trade("pay a -> b on 2028-01-06 amount observe(x,2028-01-05)+observe(x,2028-01-06)")),
+        xs::exec::prepare(inputs().trade(
+            "pay a -> b on 2028-01-06 amount observe(x,2028-01-05)+observe(x,2028-01-06)")),
         1);
     const auto old = batch;
     rejects([&] { batch.set(0, 1, 77); }, "batch");

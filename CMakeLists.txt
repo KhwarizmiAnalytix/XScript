@@ -157,9 +157,13 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     add_test(NAME contracts COMMAND xscript_tests
              WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
-    add_test(NAME cli COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:xscript_cli> -DOUT=${CMAKE_CURRENT_BINARY_DIR}
-                              -P "${CMAKE_CURRENT_SOURCE_DIR}/Testing/cli.cmake"
-             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    add_test(
+      NAME cli
+      COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:xscript_cli>
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/Testing/cli.cmake"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
   endif()
 endif()
@@ -333,10 +337,13 @@ if(XSCRIPT_WITH_DATETIME)
     add_test(NAME datetime COMMAND xscript_datetime_tests
              WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
-    add_test(NAME cli_calendar
-             COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:xscript_cli>
-                     -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P "${CMAKE_CURRENT_SOURCE_DIR}/Testing/cli_calendar.cmake"
-             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    add_test(
+      NAME cli_calendar
+      COMMAND
+        ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:xscript_cli>
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/Testing/cli_calendar.cmake"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
   endif()
 endif()

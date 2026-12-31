@@ -124,7 +124,7 @@ versions of the dependencies across both builds.
 ```text
 language 1
 trade FiveYearOIS(bank: Party, client: Party) {
-    swap("EUR-ESTR", start = 2027-01-05, end = 5Y,
+    swap("EUR-FIXED-1Y-ESTR-OIS", start = 2027-01-05, end = 5Y,
          notional = [EUR 10000000, EUR 10000000],
          fixed_rate_or_spread = [0.0215, 0],
          pay_first_leg = bank, counterparty = client)

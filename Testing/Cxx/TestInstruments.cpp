@@ -51,9 +51,9 @@ double pv(const instruments::ir::swap& trade)
     environment.add_index_curve(std::make_shared<const market::index_curve>(
         std::make_shared<const market::discount_implied_forecasting_curve>(
             std::make_shared<const market::index_conventions>(benchmark), discount)));
-    request_set requests(date);
-    swap_pricer pricer(trade);
-    auto        slots = pricer.accumulate({date, "A", {{eur, key}}}, requests);
+    request_set    requests(date);
+    swap_pricer    pricer(trade);
+    auto           slots = pricer.accumulate({date, "A", {{eur, key}}}, requests);
     pricing_values cache;
     precompute(environment, requests, cache);
     return pricer.price(slots, cache, swap_output_enum::PV);
@@ -122,7 +122,7 @@ int main()
         const xscript::terms parties{{"bank", "A"}, {"client", "B"}};
         auto                 code  = xscript::parse(source);
         auto                 terms = code.bind_swap(parties);
-        if (terms.convention_ != "EUR-ESTR" || terms.tenor_ != "5Y" ||
+        if (terms.convention_ != "EUR-FIXED-1Y-ESTR-OIS" || terms.tenor_ != "5Y" ||
             terms.start_ != xscript::parse_date("2027-01-05") || terms.payer_ != "A" ||
             terms.counterparty_ != "B" || terms.legs_.size() != 2 ||
             terms.legs_[0].notional_ != 1e7 || terms.legs_[0].quote_ != 0.0215 ||
@@ -139,7 +139,7 @@ int main()
                     datetime::weekend_enum::SATURDAY_SUNDAY, std::vector<datetime::date>{}));
         }
         auto                        scripted = xscript::make_swap(code, parties);
-        const instruments::ir::swap direct("EUR-ESTR",
+        const instruments::ir::swap direct("EUR-FIXED-1Y-ESTR-OIS",
             datetime::date(2027, 1, 5),
             datetime::tenor("5Y"),
             {1e7, 1e7},

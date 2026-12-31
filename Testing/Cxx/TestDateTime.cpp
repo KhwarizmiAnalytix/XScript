@@ -69,24 +69,23 @@ int main()
         require(data.year_fraction("ACT/360", on("2027-04-30"), on("2027-07-30")) == 91.0 / 360,
             "day count");
         rejects([&] { data.adjust("SIDEWAYS,XE", on("2028-04-30")); }, "DateTime:");
-        rejects(
-            [&] { data.year_fraction("ACT/999", on("2028-01-01"), on("2028-02-01")); },
+        rejects([&] { data.year_fraction("ACT/999", on("2028-01-01"), on("2028-02-01")); },
             "DateTime:");
 
         std::ifstream     file("Examples/AutocallNote.trade");
         const std::string source{std::istreambuf_iterator<char>{file}, {}};
         ts::terms         terms{{"issuer", "A"},
-            {"holder", "B"},
-            {"index", "SX5E"},
-            {"notional", "EUR 1000000"},
-            {"coupon", "0.08"},
-            {"start", "2027-04-30"},
-            {"maturity", "2028-04-30"},
-            {"roll", "MODFOLLOWING,XE"},
-            {"pay_lag", "2BD,XE"},
-            {"day_count", "ACT/360"}};
-        const auto  note    = ts::bind(ts::parse(source), terms, data);
-        const auto  level   = [](const char* date, double value)
+                    {"holder", "B"},
+                    {"index", "SX5E"},
+                    {"notional", "EUR 1000000"},
+                    {"coupon", "0.08"},
+                    {"start", "2027-04-30"},
+                    {"maturity", "2028-04-30"},
+                    {"roll", "MODFOLLOWING,XE"},
+                    {"pay_lag", "2BD,XE"},
+                    {"day_count", "ACT/360"}};
+        const auto        note  = ts::bind(ts::parse(source), terms, data);
+        const auto        level = [](const char* date, double value)
         { return std::pair{ts::fixing_key{"equity:EUR:SX5E", on(date)}, value}; };
         const auto paid = ts::evaluate(note,
             {level("2027-04-30", 100),
@@ -114,9 +113,8 @@ int main()
         auto record = ts::book("A-1", source, terms, &data);
         record      = ts::load(ts::save(record));
         require(ts::open(record).empty() == false, "replayed booking");
-        const auto first = ts::advance(record,
-            on("2027-08-03"),
-            {level("2027-04-30", 100), level("2027-07-30", 95)});
+        const auto first = ts::advance(
+            record, on("2027-08-03"), {level("2027-04-30", 100), level("2027-07-30", 95)});
         require(first.size() == 1 && first[0].amount_ == paid[0].amount_, "stored day count");
 
         std::cout << "DateTime adapter checks passed\n";

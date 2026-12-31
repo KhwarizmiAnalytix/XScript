@@ -400,8 +400,9 @@ std::string dump(const contract_ir& representation)
     for (const auto& rule : representation.payments_)
     {
         const auto& p = rule.payment_;
-        out += "pay " + std::to_string(p.id_) + " " + iso_date(p.date_) + " " + quoted_text(p.payer_) +
-               " " + quoted_text(p.receiver_) + " " + p.currency_ + " %" + std::to_string(rule.amount_);
+        out += "pay " + std::to_string(p.id_) + " " + iso_date(p.date_) + " " +
+               quoted_text(p.payer_) + " " + quoted_text(p.receiver_) + " " + p.currency_ + " %" +
+               std::to_string(rule.amount_);
         for (const auto& test : rule.conditions_)
         {
             out += (test.expected_ ? " if %" : " unless %") + std::to_string(test.node_);
@@ -426,8 +427,8 @@ std::string dump(const contract_ir& representation)
     for (const auto& item : representation.events_)
     {
         out += "event " + iso_date(item.date_) + " " + std::to_string(item.occurrence_) + " " +
-               quoted_text(item.label_) + " before" + list(item.before_) + " after" + list(item.after_) +
-               " pays";
+               quoted_text(item.label_) + " before" + list(item.before_) + " after" +
+               list(item.after_) + " pays";
         for (auto id : item.payment_ids_)
         {
             out += " " + std::to_string(id);

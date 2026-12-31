@@ -142,7 +142,7 @@ void print(const ts::explanation& trace, ts::day through)
         {
             std::cout << "  " << (condition.expected_ ? "if " : "unless ") << condition.text_
                       << " : "
-                      << (!condition.value_  ? "unknown"
+                      << (!condition.value_      ? "unknown"
                              : *condition.value_ ? "true"
                                                  : "false")
                       << '\n';
@@ -171,8 +171,8 @@ obligations standing(const ts::explanation& trace, ts::day through)
     return result;
 }
 
-std::set<std::string> future_inputs(const ts::contract& trade, ts::day through,
-    const ts::fixings& history)
+std::set<std::string> future_inputs(
+    const ts::contract& trade, ts::day through, const ts::fixings& history)
 {
     std::set<std::string> result;
     for (const auto& item : ts::requirements(ts::advance(trade, through, history).remaining_))
@@ -195,15 +195,19 @@ std::string joined(const std::vector<std::string>& amounts)
     return result.empty() ? "none" : result;
 }
 
-void compare(const ts::contract& before, const ts::contract& after, ts::day through,
-    const ts::fixings& history)
+void compare(const ts::contract& before,
+    const ts::contract&          after,
+    ts::day                      through,
+    const ts::fixings&           history)
 {
     const auto left    = ts::explain(before, through, history);
     const auto right   = ts::explain(after, through, history);
     const auto outcome = [](const ts::traced_condition& c)
     {
         return (c.expected_ ? "" : "not ") + c.text_ + " : " +
-               (!c.value_ ? "unknown" : *c.value_ ? "true" : "false");
+               (!c.value_      ? "unknown"
+                   : *c.value_ ? "true"
+                               : "false");
     };
     bool diverged = false;
     for (std::size_t i = 0; !diverged && i < left.payments_.size() && i < right.payments_.size();
@@ -215,15 +219,16 @@ void compare(const ts::contract& before, const ts::contract& after, ts::day thro
         {
             if (a[k].value_ != b[k].value_ || a[k].expected_ != b[k].expected_)
             {
-                std::cout << "first divergent condition, payment #" << left.payments_[i].payment_.id_
-                          << "\n  old " << outcome(a[k]) << "\n  new " << outcome(b[k]) << '\n';
+                std::cout << "first divergent condition, payment #"
+                          << left.payments_[i].payment_.id_ << "\n  old " << outcome(a[k])
+                          << "\n  new " << outcome(b[k]) << '\n';
                 diverged = true;
             }
         }
     }
 
     const auto old_flows = standing(left, through), new_flows = standing(right, through);
-    auto       keys      = old_flows;
+    auto       keys = old_flows;
     keys.insert(new_flows.begin(), new_flows.end());
     bool changed = false;
     for (const auto& [key, unused] : keys)
@@ -332,9 +337,9 @@ void load_calendar(const std::string& option, std::set<std::string>& loaded)
     const auto    rules = read_file(option.substr(eq + 1));
     try
     {
-        const auto holidays = datetime::calendar::from_holidays(
-            datetime::weekend_enum::SATURDAY_SUNDAY,
-            datetime::calendar_generator(rules).generate(first, last));
+        const auto holidays =
+            datetime::calendar::from_holidays(datetime::weekend_enum::SATURDAY_SUNDAY,
+                datetime::calendar_generator(rules).generate(first, last));
         datetime::calendar::register_calendar(name,
             datetime::calendar::with_coverage(
                 holidays, datetime::date(first, 1, 1), datetime::date(last, 12, 31)));
@@ -464,13 +469,12 @@ int run(int argc, char** argv)
             throw ts::diagnostic("book requires --id ID");
         }
 #ifdef XSCRIPT_CLI_DATETIME
-        const ts::datetime_reference_data  data_source;
-        const ts::reference_data* const    reference = &data_source;
+        const ts::datetime_reference_data data_source;
+        const ts::reference_data* const   reference = &data_source;
 #else
         const ts::reference_data* const reference = nullptr;
 #endif
-        std::cout << ts::save(
-            ts::book(booking_id, read_file(argv[2]), terms, reference, argv[2]));
+        std::cout << ts::save(ts::book(booking_id, read_file(argv[2]), terms, reference, argv[2]));
         return 0;
     }
     auto trade = bound(script, terms);

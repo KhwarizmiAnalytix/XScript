@@ -425,7 +425,9 @@ trade_record load(std::string_view text)
     {
         std::string name(in.text());
         if (!record.terms_.emplace(std::move(name), in.text()).second)
+        {
             reader::fail();
+        }
     }
     for (auto n = in.count(); n > 0; --n)
     {
@@ -450,7 +452,9 @@ trade_record load(std::string_view text)
         {
             entry.value_ = in.number();
             if (!std::isfinite(entry.value_))
+            {
                 reader::fail();
+            }
         }
         record.calendars_.push_back(std::move(entry));
     }
@@ -459,11 +463,15 @@ trade_record load(std::string_view text)
         std::string index(in.text());
         const auto  date = in.date();
         if (!record.history_.emplace(fixing_key{std::move(index), date}, in.number()).second)
+        {
             reader::fail();
+        }
     }
     const auto has_cutoff = in.integer();
     if (has_cutoff != 0 && has_cutoff != 1)
+    {
         reader::fail();
+    }
     if (has_cutoff != 0)
     {
         record.through_ = in.date();
@@ -472,10 +480,14 @@ trade_record load(std::string_view text)
     {
         const auto id = in.integer();
         if (id <= 0)
+        {
             reader::fail();
+        }
         cash_flow flow{{static_cast<std::size_t>(id), in.date(), {}, {}, {}}, in.number()};
         if (!std::isfinite(flow.amount_))
+        {
             reader::fail();
+        }
         if (format == trade_record::kFormat)
         {
             flow.payment_.payer_    = in.text();
@@ -483,7 +495,9 @@ trade_record load(std::string_view text)
             flow.payment_.currency_ = in.text();
             if (flow.payment_.payer_.empty() || flow.payment_.receiver_.empty() ||
                 !detail::is_currency(flow.payment_.currency_))
+            {
                 reader::fail();
+            }
         }
         record.emitted_.push_back(std::move(flow));
     }
