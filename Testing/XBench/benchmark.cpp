@@ -7,12 +7,15 @@
 
 #include <xbench/xbench.h>
 
+#include <cstdio>
+#include <exception>
 #include <numeric>
 
 namespace ex = xscript::exec;
 namespace px = xscript::pricing;
 
 int main()
+try
 {
     const auto trade = xscript::bind(
         xscript::parse("language 2 trade Call(seller: Party, buyer: Party, underlying: "
@@ -42,4 +45,14 @@ int main()
     bench.run("paths_interpreter", [&] { return paths(nullptr); });
     bench.run("paths_native", [&] { return paths(native->entry()); });
     bench.write();
+}
+catch (const std::exception& error)
+{
+    std::fprintf(stderr, "XScript benchmark failed: %s\n", error.what());
+    return 1;
+}
+catch (...)
+{
+    std::fputs("XScript benchmark failed with an unknown exception\n", stderr);
+    return 1;
 }

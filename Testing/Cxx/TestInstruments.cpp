@@ -36,11 +36,11 @@ public:
 double pv(const instruments::ir::swap& trade)
 {
     using namespace instruments::pricer;
-    const datetime::date       date(2027, 1, 4);
-    const market::currency     eur("EUR");
-    const market::discount_key key{eur, "ESTR"};
-    auto                       discount = std::make_shared<const flat_curve>(date);
-    const auto&                coupon   = trade.legs().at(1).coupon_;
+    const datetime::date            date(2027, 1, 4);
+    const market::currency          eur("EUR");
+    const market::discount_curve_id key{eur, "ESTR"};
+    auto                            discount = std::make_shared<const flat_curve>(date);
+    const auto&                     coupon   = trade.legs().at(1).coupon_;
     if (!coupon)
     {
         throw std::runtime_error("expected floating leg");
@@ -51,10 +51,10 @@ double pv(const instruments::ir::swap& trade)
     environment.add_index_curve(std::make_shared<const market::index_curve>(
         std::make_shared<const market::discount_implied_forecasting_curve>(
             std::make_shared<const market::index_conventions>(benchmark), discount)));
-    request_set    requests(date);
-    swap_pricer    pricer(trade);
-    auto           slots = pricer.accumulate({date, "A", {{eur, key}}}, requests);
-    pricing_values cache;
+    request_set               requests(date);
+    swap_pricer               pricer(trade);
+    auto                      slots = pricer.accumulate({date, "A", {key}}, requests);
+    market::precomputed_table cache;
     precompute(environment, requests, cache);
     return pricer.price(slots, cache, swap_output_enum::PV);
 }
